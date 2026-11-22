@@ -1,4 +1,12 @@
-const maxTelegramFileBytes = 16 * 1024 * 1024;
+import {
+  forwardDirectDelivery,
+  handleAppRequest,
+  handleAppTelegram,
+  maxReportUploadBytes,
+  parseDirectDelivery,
+} from "./app-coach.mjs";
+
+const maxTelegramFileBytes = maxReportUploadBytes;
 const maxUncompressedBytes = 20 * 1024 * 1024;
 const maxPdfBytes = 4 * 1024 * 1024;
 const maxResultBytes = 8 * 1024 * 1024;
@@ -7,6 +15,32 @@ const dayMs = 24 * 60 * 60 * 1000;
 
 export default {
   async fetch(request, env) {
+    if (new URL(request.url).pathname.startsWith("/app/telegram/")) {
+      if (!env.DB)
+        return Response.json(
+          { error: "service_unavailable" },
+          { status: 503, headers: { "Cache-Control": "no-store" } },
+        );
+      try {
+        return await handleAppRequest(request, env.DB, {
+          deliverReport: env.BOT_TOKEN
+            ? (chatId, report) =>
+                forwardDirectDelivery(
+                  env,
+                  chatId,
+                  report,
+                  sendDocument,
+                  sendMessage,
+                )
+            : undefined,
+        });
+      } catch {
+        return Response.json(
+          { error: "service_unavailable" },
+          { status: 503, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    }
     if (
       request.method !== "POST" ||
       new URL(request.url).pathname !== "/telegram/webhook"
@@ -205,6 +239,7 @@ export function parseExchangeHeader(bytes, type) {
 }
 
 async function handleUpdate(update, env) {
+  if (await handleAppTelegram(update, env, telegramCall)) return;
   const message = update.message;
   if (!message) return;
   const chatId = String(message.chat?.id ?? "");
@@ -220,13 +255,13 @@ async function handleUpdate(update, env) {
     return sendMessage(
       env,
       chatId,
-      "RepTrack Relay.\n\nВ приложении открой Настройки → Защищённый обмен и отправь в этот чат файл регистрации каждой связи. Оба участника должны сделать это со своих устройств. После подтверждения бот сможет пересылать отчёты и программы.\n\n/help — помощь\n/status — состояние связей\n/disconnect ID — отключить одну связь\n/disconnect — отключить все связи этого чата",
+      "RepTrack Relay.\n\nОткрой Обмен в RepTrack, подключи Telegram и поделись приглашением с тренером. /connections показывает новые связи.\n\nДля ранее настроенного маршрута в приложении открой Настройки → Защищённый обмен и отправь в этот чат файл регистрации каждой связи. Оба участника должны сделать это со своих устройств. После подтверждения бот сможет пересылать отчёты и программы.\n\n/help — помощь\n/status — состояние связей\n/disconnect ID — отключить одну связь\n/disconnect — отключить все связи этого чата",
     );
   if (command === "/help")
     return sendMessage(
       env,
       chatId,
-      "Открой бота и нажми Start. Затем в RepTrack отправь сюда файл «Подключить эту связь к Telegram-боту» с обоих устройств. После сообщения «Связь активна» подопечный сможет завершить тренировку и отправить читаемый PDF и зашифрованный пакет импорта. Тренер также может отправить зашифрованный .rptprogram.\n\n/status показывает ID и отпечаток маршрута. /disconnect ID удаляет указанный маршрут, /disconnect без ID отключает все маршруты этого Telegram-чата. Локальная криптографическая связь в приложении от этого не меняется.",
+      "В новом обмене подключи Telegram из RepTrack и отправь тренеру ссылку-приглашение. После подтверждения выбери тренировку в приложении и отправь её сюда. /connections — список новых связей.\n\nДля ранее настроенного маршрута открой бота и нажми Start. Затем в RepTrack отправь сюда файл «Подключить эту связь к Telegram-боту» с обоих устройств. После сообщения «Связь активна» подопечный сможет завершить тренировку и отправить читаемый PDF и зашифрованный пакет импорта. Тренер также может отправить зашифрованный .rptprogram.\n\n/status показывает ID и отпечаток маршрута. /disconnect ID удаляет указанный маршрут, /disconnect без ID отключает все маршруты этого Telegram-чата. Локальная криптографическая связь в приложении от этого не меняется.",
     );
   if (command === "/status") {
     const result = await env.DB.prepare(
@@ -266,7 +301,8 @@ async function handleUpdate(update, env) {
     if (
       !name.endsWith(".rptrelay") &&
       !name.endsWith(".rptdelivery") &&
-      !name.endsWith(".rptprogram")
+      !name.endsWith(".rptprogram") &&
+      !name.endsWith(".rptcoach")
     )
       return sendMessage(
         env,
@@ -286,6 +322,26 @@ async function handleUpdate(update, env) {
         "Размер файла не подходит для пересылки.",
       );
     const file = await downloadDocument(env, message.document);
+    if (name.endsWith(".rptcoach")) {
+      if (String(message.from?.id ?? "") !== chatId) return;
+      let report;
+      try {
+        report = await parseDirectDelivery(file);
+      } catch {
+        return sendMessage(
+          env,
+          chatId,
+          "Файл тренировки повреждён. Подготовь его заново в RepTrack.",
+        );
+      }
+      return forwardDirectDelivery(
+        env,
+        chatId,
+        report,
+        sendDocument,
+        sendMessage,
+      );
+    }
     if (name.endsWith(".rptrelay")) {
       let registration;
       try {

@@ -69,3 +69,16 @@ internal fun calculateProgressSeries(
     }
     .sortedBy { it.timestamp }
     .toList()
+
+
+/** Recorded weight × repetitions for completed working sets. */
+internal fun SessionExercise.workingVolumeKg(): Double {
+    if (skipped || !tracksLoad) return 0.0
+    return sets.asSequence()
+        .filter { it.done && !it.skipped && it.kind == SetKind.WORK }
+        .sumOf { set ->
+            val weight = parseFiniteWeight(set.weight)?.takeIf { it > 0 } ?: 0.0
+            val reps = set.reps.toIntOrNull()?.takeIf { it > 0 } ?: 0
+            weight * reps
+        }
+}

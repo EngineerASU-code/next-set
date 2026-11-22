@@ -19,7 +19,8 @@ class DiaryViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() = mutate { }
-    fun start(planId: String?) = mutate { repository.start(planId) }
+    fun start(planId: String, onComplete: (String?) -> Unit) =
+        transferMutation(onComplete) { repository.start(planId) }
     fun updateSet(id: String, weight: String? = null, reps: String? = null) = mutate { repository.updateSet(id, weight, reps) }
     fun toggleSet(set: TrainingSet) = mutate { repository.toggleSet(set) }
     fun setKind(id: String, kind: SetKind) = mutate { repository.setKind(id, kind) }
@@ -33,10 +34,12 @@ class DiaryViewModel(application: Application) : AndroidViewModel(application) {
     fun finish(id: String) = mutate { repository.finish(id) }
     fun cancel(id: String) = mutate { repository.cancel(id) }
     fun updateComment(id: String, comment: String) = mutate { repository.updateComment(id, comment) }
+    fun deleteHistoryEntry(id: String) = mutate { repository.deleteHistoryEntry(id) }
+    fun clearHistory() = mutate { repository.clearHistory() }
     fun renamePlan(id: String, name: String) = mutate { repository.renamePlan(id, name) }
     fun movePlan(id: String, offset: Int) = mutate { repository.movePlan(id, offset) }
     fun createPlan(name: String) = mutate { repository.createPlan(name) }
-    fun createStarterPlans() = mutate { repository.createStarterPlans() }
+    internal fun addWorkoutPreset(preset: TrainingPlan) = mutate { repository.addWorkoutPreset(preset) }
     fun duplicatePlan(id: String) = mutate { repository.duplicatePlan(id) }
     fun deletePlan(id: String) = mutate { repository.deletePlan(id) }
     fun setPlanInCycle(id: String, included: Boolean) = mutate { repository.setPlanInCycle(id, included) }
@@ -47,8 +50,10 @@ class DiaryViewModel(application: Application) : AndroidViewModel(application) {
     fun setWeightUnit(unit: WeightUnit) = mutate { repository.setWeightUnit(unit) }
     fun setTheme(theme: DiaryTheme) = mutate { repository.setTheme(theme) }
     fun setRestTimerEnabled(enabled: Boolean) = mutate { repository.setRestTimerEnabled(enabled) }
+    fun setLengthUnit(unit: LengthUnit) = mutate { repository.setLengthUnit(unit) }
+    fun setDefaultRestSeconds(seconds: Int) = mutate { repository.setDefaultRestSeconds(seconds) }
     fun setUserRole(role: UserRole) = mutate { repository.setUserRole(role) }
-    fun createTraineeProfile(name: String) = mutate { repository.createTraineeProfile(name) }
+    fun createTraineeProfile(name: String) = mutate { repository.createTraineeProfile(name, select = false) }
     fun createDemoProfile() = mutate { repository.createDemoProfile() }
     fun createDemoReportsProfile() = mutate { repository.createDemoReportsProfile() }
     fun renameProfile(id: String, name: String) = mutate { repository.renameProfile(id, name) }
@@ -71,6 +76,21 @@ class DiaryViewModel(application: Application) : AndroidViewModel(application) {
                 _snapshot.value =
                     _snapshot.value.copy(error = error.message ?: "Не удалось создать резервную копию")
             }
+        }
+    }
+
+    fun exportWorkoutArchive(sessionId: String?, onReady: (ByteArray) -> Unit) =
+        transferOutput(onReady) { repository.exportWorkoutArchive(sessionId) }
+
+    fun restoreWorkoutArchive(bytes: ByteArray, onComplete: (Int?, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { repository.restoreWorkoutArchive(bytes) to repository.load() }
+            }
+            result.onSuccess { (changed, snapshot) ->
+                _snapshot.value = snapshot
+                onComplete(changed, null)
+            }.onFailure { onComplete(null, it.message ?: "Не удалось загрузить архив") }
         }
     }
 

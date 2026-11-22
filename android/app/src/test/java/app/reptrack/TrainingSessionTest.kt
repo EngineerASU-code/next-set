@@ -8,6 +8,96 @@ import org.junit.Test
 
 class TrainingSessionTest {
     @Test
+    fun weeklyApprovalRequiresAnExplicitValidStartAndEndDate() {
+        val start = java.time.LocalDate.of(2026, 11, 23)
+        val plan = WorkoutProgram(
+            "p",
+            "План",
+            templateIds = listOf("a"),
+            from = start,
+            through = start.plusWeeks(1),
+            repeat = WorkoutRepeat.WEEKLY,
+            weekdays = mapOf("a" to start.dayOfWeek.value),
+        )
+
+        assertTrue(plan.canApprove(setOf("a")))
+        assertEquals(emptyList<String>(), plan.workoutIdsOn(start.minusDays(1)))
+        assertEquals(false, plan.copy(from = null).canApprove(setOf("a")))
+        assertEquals(false, plan.copy(through = null).canApprove(setOf("a")))
+        assertEquals(false, plan.copy(through = start.minusDays(1)).canApprove(setOf("a")))
+    }
+
+    @Test
+    fun weeklyScheduleUsesWeekdaysWithinTheApprovedDates() {
+        val monday = java.time.LocalDate.of(2026, 11, 23)
+        val draft = WorkoutProgram("p", "План", from = monday, through = monday.plusDays(10), repeat = WorkoutRepeat.WEEKLY)
+        val plan = draft.assign(monday, "a").assign(monday.plusDays(2), "b")
+
+        assertTrue(plan.canApprove(setOf("a", "b")))
+        assertNull(plan.workoutOn(monday.minusWeeks(1)))
+        assertNull(plan.workoutOn(monday.plusDays(1)))
+        assertEquals("a", plan.workoutOn(monday.plusWeeks(1)))
+        assertEquals("b", plan.workoutOn(monday.plusDays(9)))
+        assertNull(plan.workoutOn(monday.plusWeeks(2)))
+        val updated = plan.assign(monday.plusWeeks(1), "c")
+        assertEquals("c", updated.workoutOn(monday))
+        assertNull(updated.assign(monday, null).workoutOn(monday.plusWeeks(1)))
+        assertEquals("a", plan.workoutOn(monday))
+    }
+
+    @Test
+    fun monthlyScheduleKeepsTheDayNumberAndSkipsMissingDates() {
+        val january = java.time.LocalDate.of(2027, 1, 31)
+        val march = january.plusMonths(2)
+        val plan = WorkoutProgram("p", "План", from = january, through = march, repeat = WorkoutRepeat.MONTHLY)
+            .assign(january, "a")
+        assertEquals("a", plan.workoutOn(january))
+        assertNull(plan.workoutOn(january.plusMonths(1)))
+        assertEquals("a", plan.workoutOn(march))
+        assertEquals(false, plan.copy(from = january.plusDays(1), through = january.plusMonths(1)).canApprove(setOf("a")))
+        assertEquals(false, plan.canApprove(emptySet()))
+    }
+
+    @Test
+    fun weeklyScheduleKeepsSameDayOrderAndMovesTemplatesWithinInclusiveBounds() {
+        val monday = java.time.LocalDate.of(2026, 11, 23)
+        val plan = WorkoutProgram(
+            "p",
+            "План",
+            templateIds = listOf("second", "first", "wednesday"),
+            from = monday,
+            through = monday.plusWeeks(1),
+            repeat = WorkoutRepeat.WEEKLY,
+            weekdays = mapOf("first" to 1, "second" to 1, "wednesday" to 3),
+        )
+
+        assertEquals(emptyList<String>(), plan.workoutIdsOn(monday.minusDays(1)))
+        assertEquals(listOf("second", "first"), plan.workoutIdsOn(monday))
+        assertEquals(listOf("second", "first"), plan.workoutIdsOn(monday.plusWeeks(1)))
+        assertEquals(emptyList<String>(), plan.workoutIdsOn(monday.plusWeeks(1).plusDays(1)))
+
+        val moved = plan.assignWeekday("second", java.time.DayOfWeek.TUESDAY)
+        assertEquals(listOf("first"), moved.workoutIdsOn(monday))
+        assertEquals(listOf("second"), moved.workoutIdsOn(monday.plusDays(1)))
+        assertEquals(listOf("second", "first"), plan.workoutIdsOn(monday))
+    }
+
+    @Test
+    fun legacyScheduleSeedsProgramOrderAndRemovingTemplateClearsItsDates() {
+        val monday = java.time.LocalDate.of(2026, 11, 23)
+        val wednesday = monday.plusDays(2)
+        val friday = monday.plusDays(4)
+        val plan = WorkoutProgram("plan", "Тест", mapOf(friday to "a", wednesday to "b", monday to "a"))
+        assertEquals(listOf("a", "b"), plan.templateIds)
+        assertEquals(listOf("b", "a"), plan.moveTemplate(1, -1).templateIds)
+        assertEquals(mapOf(wednesday to "b"), plan.removeTemplate("a").days)
+
+        val legacyWeekly = plan.copy(repeat = WorkoutRepeat.WEEKLY, from = monday, through = friday.plusWeeks(1))
+        assertEquals(listOf("a"), legacyWeekly.workoutIdsOn(monday.plusWeeks(1)))
+        assertEquals(listOf("b"), legacyWeekly.workoutIdsOn(wednesday.plusWeeks(1)))
+    }
+
+    @Test
     fun cycleAdvancesAfterLastCompletedDayAndIgnoresOutsideDays() {
         val cycle = listOf("push", "legs", "pull", "up")
         assertEquals(0, nextCyclePosition(cycle, null))
@@ -43,6 +133,10 @@ class TrainingSessionTest {
         )
 
         val result = calculateProgress(listOf(session), "Жим", 150L)
+        val exercise = session.exercises.single()
+        assertEquals(1140.0, exercise.workingVolumeKg(), 0.0)
+        assertEquals(0.0, exercise.copy(skipped = true).workingVolumeKg(), 0.0)
+        assertEquals(0.0, exercise.copy(tracksLoad = false).workingVolumeKg(), 0.0)
         assertEquals(1, result.sessions)
         assertEquals(2, result.completedWorkingSets)
         assertEquals(70.0, result.maxWeightKg!!, 0.0)

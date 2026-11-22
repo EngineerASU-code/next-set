@@ -2,20 +2,19 @@
 
 package app.reptrack
 
-import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -33,16 +32,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -50,21 +52,18 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal data class AppPalette(
     val background: Color,
@@ -98,53 +97,53 @@ internal data class AppPalette(
 }
 
 private val purplePro =
-    AppPalette(Color(0xFF12101C), Color(0xFF211C31), Color(0xFF9B75FF), Color(0xFFB4A0FF), Color(0xFFA9A3B9), Color(0xFFF7F5FC))
+    AppPalette(Color(0xFF211F2A), Color(0xFF312F3B), Color(0xFFAA91EA), Color(0xFFC4B5ED), Color(0xFFB3AEBD), Color(0xFFF4F1F8))
 internal val LocalPalette = staticCompositionLocalOf { purplePro }
 internal fun paletteFor(theme: DiaryTheme) = when (theme) {
     DiaryTheme.PURPLE_PRO -> purplePro
     DiaryTheme.LIME_ENERGY -> AppPalette(
-        Color(0xFF10150E),
-        Color(0xFF1B2517),
-        Color(0xFFB2F36B),
-        Color(0xFFD6FFA0),
-        Color(0xFFAAB59F),
-        Color(0xFFF5F8F1),
+        Color(0xFF20251D),
+        Color(0xFF30372C),
+        Color(0xFFB7D994),
+        Color(0xFFD1E5B9),
+        Color(0xFFADB7A4),
+        Color(0xFFF2F5EE),
     )
     DiaryTheme.BLUE_TECH -> AppPalette(
-        Color(0xFF0E121C),
-        Color(0xFF1A2333),
-        Color(0xFF448AFF),
-        Color(0xFFA9C6FF),
-        Color(0xFFA4ADBF),
-        Color(0xFFF5F7FC),
+        Color(0xFF202632),
+        Color(0xFF2F3848),
+        Color(0xFF83A5DE),
+        Color(0xFFB4C9EC),
+        Color(0xFFAAB2C0),
+        Color(0xFFF2F5FA),
     )
     DiaryTheme.ORANGE_POWER -> AppPalette(
-        Color(0xFF17120F),
-        Color(0xFF2A1E18),
-        Color(0xFFFF8A34),
-        Color(0xFFFFC18F),
-        Color(0xFFB9A89B),
-        Color(0xFFFFF7F1),
+        Color(0xFF26211E),
+        Color(0xFF39312C),
+        Color(0xFFE5A77D),
+        Color(0xFFF0C2A0),
+        Color(0xFFBBA99D),
+        Color(0xFFFFF7F2),
     )
     DiaryTheme.LIGHT_CLEAN -> AppPalette(
-        Color(0xFFF4F2F8),
+        Color(0xFFF4F3F6),
         Color(0xFFFFFFFF),
-        Color(0xFF6843D6),
-        Color(0xFF6843D6),
-        Color(0xFF655E73),
-        Color(0xFF1E1928),
+        Color(0xFF7763A8),
+        Color(0xFF806FAE),
+        Color(0xFF6E6878),
+        Color(0xFF282431),
         light = true,
     )
     DiaryTheme.GRAPHITE_MINIMAL -> AppPalette(
-        Color(0xFF111315),
-        Color(0xFF202326),
-        Color(0xFFB7C0C8),
-        Color(0xFFD8DEE3),
-        Color(0xFF9AA2A9),
-        Color(0xFFF3F5F6),
+        Color(0xFF24272A),
+        Color(0xFF34383D),
+        Color(0xFFB6BEC6),
+        Color(0xFFD1D6DC),
+        Color(0xFFAEB4BA),
+        Color(0xFFF1F3F5),
     )
 }
-private fun DiaryTheme.title() = when (this) {
+internal fun DiaryTheme.title() = when (this) {
     DiaryTheme.PURPLE_PRO -> "Purple Pro"
     DiaryTheme.LIME_ENERGY -> "Lime Energy"
     DiaryTheme.BLUE_TECH -> "Blue Tech"
@@ -153,65 +152,156 @@ private fun DiaryTheme.title() = when (this) {
     DiaryTheme.GRAPHITE_MINIMAL -> "Graphite Minimal"
 }
 private val tabs = listOf("Главная", "Зал", "План", "Прогресс", "История")
+private data class OnboardingStoryStep(val tab: String?, val title: String, val message: String)
+
+private val onboardingStory = listOf(
+    OnboardingStoryStep(
+        null,
+        "Привет! Я маскот RepTrack",
+        "Здесь ты составляешь планы тренировок, отмечаешь подходы, видишь личные рекорды и сохраняешь историю. Я проведу тебя по основным разделам. Готов?",
+    ),
+    OnboardingStoryStep(
+        "Зал",
+        "Зал · твои тренировки",
+        "Создай шаблон тренировки и добавь в него упражнения. Для каждого упражнения можно задать подходы, повторы и вес. Здесь же редактируй и упорядочивай свои тренировки.",
+    ),
+    OnboardingStoryStep(
+        "Зал",
+        "Каталог упражнений",
+        "Открой каталог упражнений, чтобы найти движение и посмотреть технику. Выбери его и добавь в шаблон тренировки.",
+    ),
+    OnboardingStoryStep(
+        "План",
+        "План · расписание на неделю",
+        "Собери программу из шаблонов Зала, назначь тренировкам дни недели и порядок. Так приложение будет знать, какую тренировку предложить на Главной.",
+    ),
+    OnboardingStoryStep(
+        "План",
+        "Даты и повторы",
+        "Выбери дату начала сегодня или позже, настрой дату окончания и повторы программы. Проверь расписание и сделай программу действующей, чтобы она появилась на Главной.",
+    ),
+    OnboardingStoryStep(
+        "План",
+        "Календарь плана",
+        "Календарь показывает распределение тренировок по дням. Если он свёрнут, нажми на его заголовок, чтобы раскрыть расписание и проверить выбранные даты.",
+    ),
+    OnboardingStoryStep(
+        "Главная",
+        "Главная · что делать сегодня",
+        "Главная показывает тренировку из действующего плана на сегодня. Нажми кнопку начала, чтобы перейти в Зал. Если тренировки нет, приложение подскажет, что делать дальше.",
+    ),
+    OnboardingStoryStep(
+        "Зал",
+        "Во время тренировки",
+        "Отмечай выполненные подходы, при необходимости меняй вес и повторы. Таймер отдыха появится между подходами. Закончив, заверши тренировку — она сохранится в истории.",
+    ),
+    OnboardingStoryStep(
+        "Прогресс",
+        "Прогресс и рекорды",
+        "Здесь смотри личные рекорды и результаты по упражнениям. В Настройках можно выбрать упражнения, которые попадут в список рекордов.",
+    ),
+    OnboardingStoryStep(
+        "История",
+        "История тренировок",
+        "Все завершённые тренировки сохраняются здесь. Открой запись, чтобы посмотреть выполненные упражнения и подходы.",
+    ),
+    OnboardingStoryStep(
+        "Обмен",
+        "Обмен · профиль и тренер",
+        "Здесь отображаются профиль RepTrack, Telegram и ID. Подключи Telegram, затем передай ID тренеру, чтобы настроить связь для отправки отчётов.",
+    ),
+    OnboardingStoryStep(
+        "Обмен",
+        "Выбор и отправка отчёта",
+        "Нажми «Отправить тренировку», выбери завершённую запись и отправь её тренеру. Для самостоятельного переноса используй локальную копию в разделе архива.",
+    ),
+    OnboardingStoryStep(
+        "Настройки",
+        "Настройки под себя",
+        "Выбери цветовую схему, длительность отдыха и упражнения для рекордов. Настройки применяются в твоём личном профиле.",
+    ),
+)
+private const val onboardingVersion = 4
 private enum class NavigationIcon { HOME, GYM, PLAN, PROGRESS, HISTORY, EXCHANGE, SETTINGS, MORE, PAUSE, PLAY, SKIP, BACK }
 private val tabIcons = listOf(NavigationIcon.HOME, NavigationIcon.GYM, NavigationIcon.PLAN, NavigationIcon.PROGRESS, NavigationIcon.HISTORY)
 
 class MainActivity : ComponentActivity() {
-    private val incomingFile = mutableStateOf<Uri?>(null)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        incomingFile.value = intent.exchangeUri()
         setContent {
             val vm: DiaryViewModel = viewModel()
-            RepTrackApp(vm, incomingFile.value) { incomingFile.value = null }
+            RepTrackApp(vm)
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        incomingFile.value = intent.exchangeUri()
     }
 }
 
-@Suppress("DEPRECATION")
-private fun Intent.exchangeUri(): Uri? = when (action) {
-    Intent.ACTION_VIEW -> data
-    Intent.ACTION_SEND -> getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
-    else -> null
-}?.takeIf { it.scheme == "content" }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsumed: () -> Unit) {
+private fun RepTrackApp(vm: DiaryViewModel) {
     val state by vm.snapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val onboardingPreferences = remember(context) {
+        context.getSharedPreferences("reptrack_ui", android.content.Context.MODE_PRIVATE)
+    }
+    var showFirstRunGuide by rememberSaveable {
+        mutableStateOf(onboardingPreferences.getInt("onboarding_version", 0) < onboardingVersion)
+    }
+    var onboardingStep by rememberSaveable { mutableIntStateOf(0) }
+    var onboardingOpened by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf("Главная") }
+    var historyTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var backStack by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    fun navigate(destination: String) {
+        if (destination == tab) return
+        backStack = ArrayList(backStack + tab)
+        tab = destination
+        if (showFirstRunGuide) {
+            onboardingStory.indexOfFirst { it.tab == destination }.takeIf { it >= 0 }?.let { onboardingStep = it }
+        }
+    }
+    fun selectTab(destination: String) {
+        historyTarget = null
+        backStack = arrayListOf()
+        tab = destination
+        if (showFirstRunGuide) {
+            onboardingStory.indexOfFirst { it.tab == destination }.takeIf { it >= 0 }?.let { onboardingStep = it }
+        }
+    }
     var confirm by remember { mutableStateOf<String?>(null) }
-    var historyTarget by remember { mutableStateOf<String?>(null) }
     var exerciseScreen by rememberSaveable { mutableStateOf<String?>(null) }
+    var templateExerciseId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun openExercise(name: String, templateId: String? = null) {
+        templateExerciseId = templateId
+        exerciseScreen = name
+    }
     var catalogScreen by rememberSaveable { mutableStateOf(false) }
     var catalogQuery by rememberSaveable { mutableStateOf("") }
     var catalogMuscle by rememberSaveable { mutableStateOf<String?>(null) }
     var catalogTargetPlanId by rememberSaveable { mutableStateOf<String?>(null) }
     var catalogSelectedNames by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    var retryDeliverySessionId by remember { mutableStateOf<String?>(null) }
+    var reportSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var tick by remember { mutableLongStateOf(0L) }
-    fun shareTelegramDelivery(bytes: ByteArray) {
-        scope.launch(Dispatchers.IO) {
-            val result =
-                runCatching {
-                    writeExchangeFile(context, bytes, "RepTrack-${System.currentTimeMillis()}.rptdelivery", maxTelegramDeliveryBytes)
-                }
-            withContext(Dispatchers.Main) {
-                result.onSuccess { shareExchangeUri(context, it, "application/vnd.reptrack.delivery") }
-                    .onFailure { Toast.makeText(context, it.message ?: "Не удалось подготовить отчёт", Toast.LENGTH_LONG).show() }
-            }
+    fun goToOnboardingStep(step: Int) {
+        val next = step.coerceIn(onboardingStory.indices)
+        onboardingStep = next
+        historyTarget = null
+        backStack = arrayListOf()
+        tab = onboardingStory[next].tab ?: "Главная"
+    }
+    fun dismissFirstRunGuide() {
+        onboardingPreferences.edit().putInt("onboarding_version", onboardingVersion).apply()
+        showFirstRunGuide = false
+    }
+    fun advanceFirstRunGuide() {
+        if (onboardingStep == onboardingStory.lastIndex) {
+            dismissFirstRunGuide()
+        } else {
+            goToOnboardingStep(onboardingStep + 1)
         }
     }
-    LaunchedEffect(incomingUri) { if (incomingUri != null) tab = "Обмен" }
+    fun previousFirstRunGuideStep() {
+        if (onboardingStep > 0) goToOnboardingStep(onboardingStep - 1)
+    }
     LaunchedEffect(state.activeSession?.id) {
         while (state.activeSession != null) {
             delay(1000)
@@ -220,11 +310,52 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
     }
 
     val palette = paletteFor(state.settings.theme)
+    val recordPreferences = rememberRecordPreferences(state.activeProfileId)
+    val programStore = rememberWorkoutPrograms(state.activeProfileId)
+    val activeProgram = programStore.active
+    var today by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            today = java.time.LocalDate.now()
+            delay(15_000)
+        }
+    }
+    val plannedTodayIds = activeProgram?.workoutIdsOn(today).orEmpty()
+    val plannedToday = plannedTodayIds.mapNotNull { id ->
+        state.plans.firstOrNull { it.id == id && it.exercises.isNotEmpty() }
+    }
+    val completedToday = state.history.filter {
+        it.status == SessionStatus.COMPLETED && it.workoutDate() == today
+    }.groupingBy { it.planId }.eachCount().toMutableMap()
+    val workoutToday = plannedToday.firstOrNull { template ->
+        val completed = completedToday[template.id] ?: 0
+        if (completed > 0) {
+            completedToday[template.id] = completed - 1
+            false
+        } else true
+    }
     val workoutOpen = tab == "Зал" && state.activeSession != null && exerciseScreen == null && !catalogScreen
     val showBottomNavigation = !workoutOpen && exerciseScreen == null && !catalogScreen
-    BackHandler(enabled = exerciseScreen != null) { exerciseScreen = null }
-    BackHandler(enabled = catalogScreen) { catalogScreen = false }
-    BackHandler(enabled = workoutOpen) { tab = "Главная" }
+    val canGoBack = exerciseScreen != null || catalogScreen || historyTarget != null || tab != "Главная"
+    fun goBack() {
+        when {
+            exerciseScreen != null -> exerciseScreen = null
+            catalogScreen -> catalogScreen = false
+            historyTarget != null && backStack.isEmpty() -> historyTarget = null
+            else -> {
+                if (tab == "История") historyTarget = null
+                tab = backStack.lastOrNull() ?: "Главная"
+                backStack = ArrayList(backStack.dropLast(1))
+            }
+        }
+    }
+    BackHandler(enabled = canGoBack, onBack = ::goBack)
+    LaunchedEffect(showFirstRunGuide, state.loading, state.activeSession?.id) {
+        if (showFirstRunGuide && !state.loading && state.activeSession == null && !onboardingOpened) {
+            onboardingOpened = true
+            goToOnboardingStep(0)
+        }
+    }
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(
             colorScheme = palette.colorScheme(),
@@ -268,13 +399,7 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        Modifier.size(30.dp),
-                                        shape = CircleShape,
-                                        color = LocalPalette.current.accent.copy(alpha = .18f),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) { NavigationGlyph(NavigationIcon.GYM) }
-                                    }
+                                    AdaptiveRepTrackMark(Modifier.size(30.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("Rep", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
                                     Text("Track", color = LocalPalette.current.secondary, fontWeight = FontWeight.Bold)
@@ -301,13 +426,10 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                                             "Назад"
                                     }.testTag("catalog-back"),
                                 ) { NavigationGlyph(NavigationIcon.BACK) }
-                            } else if (workoutOpen) {
+                            } else if (tab !in tabs) {
                                 IconButton(
-                                    onClick = { tab = "Главная" },
-                                    modifier = Modifier.semantics {
-                                        contentDescription =
-                                            "Назад"
-                                    },
+                                    onClick = ::goBack,
+                                    modifier = Modifier.semantics { contentDescription = "Назад" }.testTag("nested-back"),
                                 ) { NavigationGlyph(NavigationIcon.BACK) }
                             }
                         },
@@ -315,19 +437,27 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                             if (!workoutOpen && exerciseScreen == null && !catalogScreen) {
                                 IconButton(
                                     onClick = {
-                                        tab = "Обмен"
+                                        navigate("Обмен")
                                     },
                                     modifier = Modifier.semantics {
                                         contentDescription = "Обмен"
-                                    }.testTag("open-exchange"),
+                                    }.then(
+                                        if (showFirstRunGuide && onboardingStep in 10..11) {
+                                            Modifier.border(2.dp, LocalPalette.current.secondary, CircleShape)
+                                        } else Modifier,
+                                    ).testTag("open-exchange"),
                                 ) { NavigationGlyph(NavigationIcon.EXCHANGE) }
                                 IconButton(
                                     onClick = {
-                                        tab = "Настройки"
+                                        navigate("Настройки")
                                     },
                                     modifier = Modifier.semantics {
                                         contentDescription = "Настройки"
-                                    }.testTag("open-settings"),
+                                    }.then(
+                                        if (showFirstRunGuide && onboardingStory.getOrNull(onboardingStep)?.tab == "Настройки") {
+                                            Modifier.border(2.dp, LocalPalette.current.secondary, CircleShape)
+                                        } else Modifier,
+                                    ).testTag("open-settings"),
                                 ) { NavigationGlyph(NavigationIcon.SETTINGS) }
                             }
                         },
@@ -338,7 +468,16 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                     )
                 },
                 bottomBar = {
-                    if (showBottomNavigation) {
+                    Column {
+                        if (showFirstRunGuide && !state.loading && state.activeSession == null) {
+                            FirstRunGuidePanel(
+                                step = onboardingStep,
+                                onNext = ::advanceFirstRunGuide,
+                                onPrevious = ::previousFirstRunGuideStep,
+                                onSkip = ::dismissFirstRunGuide,
+                            )
+                        }
+                        if (showBottomNavigation) {
                         val navigationModifier = Modifier.fillMaxWidth().background(
                             LocalPalette.current.background,
                         ).navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp)
@@ -346,14 +485,20 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                         val navigationItem: @Composable (Int, Modifier) -> Unit = { index, itemModifier ->
                             val item = tabs[index]
                             val selected = tab == item
+                            val onboardingTarget = showFirstRunGuide && onboardingStory.getOrNull(onboardingStep)?.tab == item
                             val tag = listOf("home", "gym", "plan", "progress", "history")[index]
                             Column(
                                 itemModifier.heightIn(min = 56.dp)
+                                    .then(
+                                        if (onboardingTarget) {
+                                            Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(12.dp))
+                                        } else Modifier,
+                                    )
                                     .semantics {
                                         contentDescription = item
                                         this.selected = selected
                                     }
-                                    .clickable(interactionSource = null, indication = null) { tab = item }
+                                    .clickable(interactionSource = null, indication = null) { selectTab(item) }
                                     .testTag("nav-$tag")
                                     .padding(vertical = 5.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -394,29 +539,38 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                                 tabs.indices.forEach { navigationItem(it, Modifier.weight(1f)) }
                             }
                         }
-                    } else {
-                        state.activeSession?.let {
-                            WorkoutBottomBar(it, tick, pause = vm::pauseRest, resume = vm::resumeRest, skip = vm::skipRest) {
-                                confirm =
-                                    "finish"
+                        } else if (workoutOpen || (tab == "Зал" && exerciseScreen != null)) {
+                            state.activeSession?.let {
+                                WorkoutBottomBar(it, tick, pause = vm::pauseRest, resume = vm::resumeRest, skip = vm::skipRest) {
+                                    confirm =
+                                        "finish"
+                                }
                             }
                         }
                     }
                 },
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+                    Box(
+                        Modifier.widthIn(max = 600.dp).fillMaxSize().switchOnSwipe(
+                            enabled = showBottomNavigation && !state.loading && tab in tabs,
+                        ) { step ->
+                            tabs.getOrNull(tabs.indexOf(tab) + step)?.let(::selectTab)
+                        },
+                    ) {
                         if (state.loading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         } else if (exerciseScreen !=
                             null
                         ) {
-                            ExerciseDetailScreen(exerciseScreen!!, state, vm, tick, Modifier.fillMaxSize(), onBack = {
-                                exerciseScreen =
-                                    null
-                            }) { id ->
+                            val templateExercise = state.plans.asSequence().flatMap { it.exercises.asSequence() }
+                                .firstOrNull { it.id == templateExerciseId }
+                            ExerciseDetailScreen(
+                                exerciseScreen!!, state, vm, tick, Modifier.fillMaxSize(), templateExercise,
+                                onBack = { exerciseScreen = null },
+                            ) { id ->
                                 historyTarget = id
-                                tab = "История"
+                                navigate("История")
                                 exerciseScreen = null
                                 catalogScreen = false
                             }
@@ -433,7 +587,7 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                                     catalogSelectedNames =
                                         if (selected) catalogSelectedNames + name else catalogSelectedNames - name
                                 },
-                                onOpenExercise = { exerciseScreen = it },
+                                onOpenExercise = { openExercise(it) },
                                 onAddSelected = {
                                     catalogTargetPlanId?.let { id -> catalogSelectedNames.forEach { name -> vm.addExercise(id, name) } }
                                     catalogSelectedNames =
@@ -445,34 +599,23 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                             )
                         } else {
                             when (tab) {
-                                "Зал" -> GymScreen(state, vm, Modifier.fillMaxSize(), { confirm = it }, {
-                                    catalogSelectedNames = emptySet()
-                                    catalogQuery =
-                                        ""
-                                    catalogMuscle = null
-                                    catalogTargetPlanId = null
-                                    catalogScreen = true
-                                }) { exerciseScreen = it }
-                                "План" -> PlanScreen(state, vm, Modifier.fillMaxSize(), { id ->
-                                    catalogSelectedNames = emptySet()
-                                    catalogQuery = ""
-                                    catalogMuscle =
-                                        null
-                                    catalogTargetPlanId = id
-                                    catalogScreen = true
-                                }, { exerciseScreen = it })
-                                "Люди" -> CoachScreen(
-                                    state,
-                                    vm,
-                                    Modifier.fillMaxSize(),
-                                    showDemoProfile =
-                                    context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0,
-                                    openDemoProfile = {
-                                        vm.createDemoProfile()
-                                        tab = "Главная"
+                                "Зал" -> GymScreen(
+                                    state, vm, Modifier.fillMaxSize(), onboardingStep, { confirm = it },
+                                    openCatalog = { templateId ->
+                                        catalogSelectedNames = emptySet()
+                                        catalogQuery = ""
+                                        catalogMuscle = null
+                                        catalogTargetPlanId = templateId
+                                        catalogScreen = true
                                     },
-                                    openSettings = { tab = "Обмен" },
+                                    openExercise = { openExercise(it) },
+                                    templates = { openCatalog ->
+                                        WorkoutTemplates(state, vm, openCatalog, onboardingStep) { exercise ->
+                                            openExercise(exercise.name, exercise.id)
+                                        }
+                                    },
                                 )
+                                "План" -> WorkoutProgramScreen(programStore, state, today, Modifier.fillMaxSize()) { navigate("Зал") }
                                 "История" -> HistoryScreen(
                                     state.history,
                                     state.settings.weightUnit,
@@ -481,35 +624,25 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
                                         historyTarget = null
                                     },
                                     Modifier.fillMaxSize(),
-                                    state.activeProfile?.kind == ProfileKind.PERSONAL &&
-                                        state.trustedLinks.any { it.localProfileId == state.activeProfileId },
-                                    { retryDeliverySessionId = it },
-                                ) {
-                                    exerciseScreen =
-                                        it
-                                }
+                                    state.activeProfile?.kind == ProfileKind.PERSONAL,
+                                    { id -> reportSessionId = id; navigate("Обмен") },
+                                    { vm.deleteHistoryEntry(it) }, { vm.clearHistory() },
+                                ) { openExercise(it) }
                                 "Прогресс" -> ProgressScreen(state, Modifier.fillMaxSize()) { id ->
                                     historyTarget = id
-                                    tab = "История"
+                                    navigate("История")
                                 }
-                                "Настройки" -> SettingsScreen(
-                                    state,
-                                    vm,
-                                    Modifier.fillMaxSize(),
-                                    incomingUri,
-                                    onIncomingConsumed,
-                                    openProfiles = { tab = "Люди" },
-                                )
-                                "Обмен" -> SettingsScreen(
-                                    state,
-                                    vm,
-                                    Modifier.fillMaxSize(),
-                                    incomingUri,
-                                    onIncomingConsumed,
-                                    openProfiles = { tab = "Люди" },
-                                    exchangeOnly = true,
-                                )
-                                else -> HomeScreen(state, vm, Modifier.fillMaxSize()) { tab = it }
+                                "Настройки" -> ScreenColumn(Modifier.fillMaxSize()) {
+                                    ScreenTitle("Настройки", "Локальные параметры приложения")
+                                    DiaryPreferences(state.settings, recordPreferences, (exerciseCatalog.map { it.name } + state.history.flatMap { session -> session.exercises.map { it.name } }).distinct().sorted(), vm)
+                                }
+                                "Обмен" -> PersonalExchangeScreen(state, vm, Modifier.fillMaxSize(), reportSessionId) {
+                                    reportSessionId = null
+                                }
+                                else -> HomeScreen(
+                                    state, activeProgram, today, plannedToday.isNotEmpty(), workoutToday, recordPreferences,
+                                    vm, Modifier.fillMaxSize(), onboardingStep,
+                                ) { navigate(it) }
                             }
                         }
                         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
@@ -520,138 +653,123 @@ private fun RepTrackApp(vm: DiaryViewModel, incomingUri: Uri?, onIncomingConsume
 
         confirm?.let { action ->
             val session = state.activeSession
-            val resultLinks = if (action == "finish" &&
-                session != null &&
-                session.ownerId == personalProfileId
-            ) {
-                state.trustedLinks.filter { it.localProfileId == session.ownerId }
-            } else {
-                emptyList()
-            }
-            var selectedResultLinkId by remember(action, session?.id) { mutableStateOf(resultLinks.firstOrNull()?.id) }
+            val finishing = action == "finish"
             AlertDialog(
                 onDismissRequest = { confirm = null },
-                title = { Text(if (action == "finish") "Завершить тренировку?" else "Отменить тренировку?") },
+                title = { Text(if (finishing) "Завершить тренировку?" else "Отменить тренировку?") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (action ==
-                                "finish"
-                            ) {
-                                "Сессия попадёт в историю. Повторно завершить её нельзя."
-                            } else {
-                                "Сессия будет помечена отменённой и не попадёт в аналитику."
-                            },
-                        )
-                        if (resultLinks.isNotEmpty()) {
-                            Text(
-                                "Можно сразу передать тренеру PDF и отдельный зашифрованный файл для импорта.",
-                                color = LocalPalette.current.muted,
-                            )
-                            if (resultLinks.size > 1) {
-                                resultLinks.forEach { link ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(selected = selectedResultLinkId == link.id, onClick = {
-                                            selectedResultLinkId = link.id
-                                        })
-                                        Text("${link.fingerprint} · ${link.remoteDeviceId.take(8)}", color = LocalPalette.current.text)
-                                    }
-                                }
-                            }
-                            Text(
-                                "PDF будет виден Telegram и боту; файл импорта остаётся зашифрованным.",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+                    Text(if (finishing) "Тренировка появится в истории." else "Отменённая тренировка не попадёт в аналитику.")
                 },
                 confirmButton = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Button(onClick = {
-                            session?.let {
-                                if (action ==
-                                    "finish"
-                                ) {
-                                    vm.finish(it.id)
-                                } else {
-                                    vm.cancel(it.id)
+                    Button(onClick = {
+                        session?.let {
+                            if (finishing) {
+                                vm.finish(it.id)
+                                it.completionPercent()?.let { percent ->
+                                    Toast.makeText(context, "Выполнено $percent% рабочих подходов", Toast.LENGTH_SHORT).show()
                                 }
-                            }
-                            confirm = null
-                        }, modifier = Modifier.fillMaxWidth().testTag("confirm-finish-workout")) {
-                            Text(
-                                if (action ==
-                                    "finish"
-                                ) {
-                                    "Только завершить"
-                                } else {
-                                    "Отменить сессию"
-                                },
-                            )
-                        }
-                        if (resultLinks.isNotEmpty()) {
-                            OutlinedButton(onClick = {
-                                val linkId = selectedResultLinkId
-                                if (linkId != null && session != null) {
-                                    vm.finishAndCreateTelegramDelivery(linkId, session.id) { file, error ->
-                                        if (error != null) {
-                                            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                                        } else {
-                                            file?.let(::shareTelegramDelivery)
-                                        }
-                                    }
-                                }
-                                confirm = null
-                            }, enabled = selectedResultLinkId != null, modifier = Modifier.fillMaxWidth()) {
-                                Text("Завершить и отправить тренеру")
+                            } else {
+                                vm.cancel(it.id)
                             }
                         }
+                        confirm = null
+                    }, modifier = Modifier.testTag("confirm-finish-workout")) {
+                        Text(if (finishing) "Завершить" else "Отменить сессию")
                     }
                 },
                 dismissButton = { TextButton(onClick = { confirm = null }) { Text("Назад") } },
             )
         }
-        retryDeliverySessionId?.let { sessionId ->
-            val links = state.trustedLinks.filter { it.localProfileId == personalProfileId }
-            var selectedLinkId by remember(sessionId) { mutableStateOf(links.firstOrNull()?.id) }
-            AlertDialog(
-                onDismissRequest = { retryDeliverySessionId = null },
-                title = { Text("Повторно подготовить отчёт") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Будет создан новый пакет для завершённой тренировки. Повторный импорт распознает её по ID события.",
-                            color = LocalPalette.current.muted,
-                        )
-                        Text("Читаемый PDF будет доступен Telegram и боту.", color = MaterialTheme.colorScheme.error)
-                        if (links.isEmpty()) Text("Нет активной доверенной связи с тренером.", color = LocalPalette.current.muted)
-                        links.forEach { link ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = selectedLinkId == link.id, onClick = { selectedLinkId = link.id })
-                                Text("${link.fingerprint} · ${link.remoteDeviceId.take(8)}", color = LocalPalette.current.text)
-                            }
-                        }
+
+    }
+}
+
+@Composable
+private fun FirstRunGuidePanel(step: Int, onNext: () -> Unit, onPrevious: () -> Unit, onSkip: () -> Unit) {
+    val current = onboardingStory[step.coerceIn(onboardingStory.indices)]
+    var messageExpanded by rememberSaveable(step) { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("first-run-story"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, LocalPalette.current.secondary.copy(alpha = .55f)),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(
+                    painter = painterResource(R.drawable.rest_mascot),
+                    contentDescription = "Маскот RepTrack",
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "${step + 1}/${onboardingStory.size} · ${current.title}",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        current.message,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("onboarding-message"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalPalette.current.muted,
+                        maxLines = if (messageExpanded) Int.MAX_VALUE else 2,
+                        overflow = if (messageExpanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(
+                    onClick = { messageExpanded = !messageExpanded },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) { Text(if (messageExpanded) "Свернуть" else "Подробнее") }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (step > 0) {
+                    TextButton(onClick = onPrevious, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text("Назад")
                     }
-                },
-                confirmButton = {
-                    Button(enabled = selectedLinkId != null, onClick = {
-                        selectedLinkId?.let { linkId ->
-                            vm.createTelegramDelivery(linkId, sessionId) { bytes, error ->
-                                if (error !=
-                                    null
-                                ) {
-                                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                                } else {
-                                    bytes?.let(::shareTelegramDelivery)
-                                }
-                            }
-                        }
-                        retryDeliverySessionId = null
-                    }) { Text("Подготовить и передать") }
-                },
-                dismissButton = { TextButton(onClick = { retryDeliverySessionId = null }) { Text("Отмена") } },
-            )
+                }
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier.testTag("onboarding-skip"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) { Text("Пропустить") }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = onNext,
+                    modifier = Modifier.testTag("onboarding-next"),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp),
+                ) { Text(if (step == onboardingStory.lastIndex) "Начать" else "Далее") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveRepTrackMark(modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    Box(
+        modifier.clip(CircleShape)
+            .background(if (palette.light) palette.surface else palette.background)
+            .border(1.dp, palette.secondary.copy(alpha = .8f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "R",
+            color = palette.accent,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Black,
+        )
+        Canvas(Modifier.fillMaxSize()) {
+            val y = size.height * .7f
+            val stroke = size.minDimension * .07f
+            drawLine(palette.secondary, Offset(size.width * .14f, y), Offset(size.width * .86f, y), strokeWidth = stroke)
+            drawCircle(palette.secondary, stroke * 1.65f, Offset(size.width * .17f, y))
+            drawCircle(palette.secondary, stroke * 1.65f, Offset(size.width * .83f, y))
         }
     }
 }
@@ -880,7 +998,7 @@ private fun NavigationGlyph(icon: NavigationIcon) {
 }
 
 @Composable
-private fun ScreenColumn(
+internal fun ScreenColumn(
     modifier: Modifier,
     scrollState: ScrollState = rememberScrollState(),
     onViewportPositioned: (LayoutCoordinates) -> Unit = {},
@@ -894,14 +1012,12 @@ private fun ScreenColumn(
 }
 
 @Composable
-private fun ScreenTitle(title: String, subtitle: String) {
+internal fun ScreenTitle(title: String, subtitle: String) {
     Column {
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LocalPalette.current.text)
         Text(subtitle, color = LocalPalette.current.muted)
     }
 }
-
-private fun DiaryProfile.displayNameForUi(): String = if (name.startsWith("Демо · ")) "Мой профиль" else name
 
 @Composable
 private fun PrimaryActionButton(
@@ -911,7 +1027,9 @@ private fun PrimaryActionButton(
     tag: String? = null,
     enabled: Boolean = true,
 ) {
-    val brush = Brush.horizontalGradient(listOf(Color(0xFF8957F6), Color(0xFFB05AFF)))
+    val brush = Brush.horizontalGradient(
+        listOf(LocalPalette.current.accent.copy(alpha = .9f), LocalPalette.current.secondary.copy(alpha = .9f)),
+    )
     val taggedModifier = tag?.let { modifier.testTag(it) } ?: modifier
     Button(
         onClick = onClick,
@@ -933,610 +1051,145 @@ private fun PrimaryActionButton(
 }
 
 @Composable
-private fun HomeScreen(state: DiarySnapshot, vm: DiaryViewModel, modifier: Modifier, navigate: (String) -> Unit) {
+private fun HomeScreen(
+    state: DiarySnapshot,
+    program: WorkoutProgram?,
+    today: java.time.LocalDate,
+    plannedToday: Boolean,
+    workoutToday: TrainingPlan?,
+    recordPreferences: RecordPreferences,
+    vm: DiaryViewModel,
+    modifier: Modifier,
+    onboardingStep: Int,
+    navigate: (String) -> Unit,
+) {
     val active = state.activeSession
-    val next = state.nextPlan
-    val cycle = state.plans.filter { it.inCycle }
-    val lastPlanId = state.history.firstOrNull()?.planId
-    val targetGroups = (active?.exercises?.map { it.name } ?: next?.exercises?.map { it.name }.orEmpty())
-        .let(::targetMuscleGroupsForExercises)
-        .joinToString(" · ") { it.compactLabel }
-    val workoutPreviewNames = active?.exercises?.map { it.name }.orEmpty().ifEmpty { next?.exercises?.map { it.name }.orEmpty() }
-    var selectedExercise by rememberSaveable { mutableStateOf<String?>(null) }
-    val exerciseNames = state.history.asSequence().flatMap { it.exercises.asSequence() }
-        .filter { it.tracksLoad }
-        .map { it.name }
-        .distinct()
-        .filter { name -> calculateProgressSeries(state.history, name, System.currentTimeMillis() - 30 * 86_400_000L).isNotEmpty() }
-        .toList()
-    val progressExercise = selectedExercise?.takeIf { it in exerciseNames } ?: exerciseNames
-        .maxByOrNull { name -> calculateProgressSeries(state.history, name, System.currentTimeMillis() - 30 * 86_400_000L).size }
-    val progressPoints = progressExercise?.let {
-        calculateProgressSeries(state.history, it, System.currentTimeMillis() - 30 * 86_400_000L)
-    }.orEmpty()
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val needsPlan = program == null || state.plans.none { it.exercises.isNotEmpty() }
+    var starting by remember { mutableStateOf(false) }
+    var showRest by remember { mutableStateOf(false) }
+    var showPlanHelp by remember { mutableStateOf(false) }
+    var showCalendar by rememberSaveable { mutableStateOf(true) }
+    val weekCount = state.history.count { it.status == SessionStatus.COMPLETED && it.workoutDate() in today.minusDays(6)..today }
+    val headline = when {
+        active != null -> "Тренировка в процессе"
+        workoutToday != null -> workoutToday.name
+        plannedToday -> "Тренировки на сегодня выполнены"
+        needsPlan -> "Составь свой план"
+        else -> "Сегодня без тренировки"
+    }
+    if (showRest || showPlanHelp) Dialog(onDismissRequest = { showRest = false; showPlanHelp = false }) {
+        Surface(
+            modifier = Modifier.widthIn(max = 320.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = LocalPalette.current.surface,
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showPlanHelp) {
+                    Text("Начнём тренироваться", color = LocalPalette.current.secondary, style = MaterialTheme.typography.titleMedium)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Image(painterResource(R.drawable.rest_mascot), contentDescription = null, modifier = Modifier.size(92.dp))
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 2.dp),
+                        color = LocalPalette.current.accent.copy(alpha = .18f),
+                    ) {
+                        Text(
+                            if (showPlanHelp) "Создай тренировку в Зале, добавь её в план и утверди расписание. Начни совершенствовать себя!"
+                            else "Сегодня день ебейшего отдыха",
+                            Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                if (showPlanHelp) {
+                    TextButton(onClick = {
+                        navigate("План")
+                        showPlanHelp = false
+                    }, modifier = Modifier.align(Alignment.End)) { Text("Открыть план") }
+                }
+            }
+        }
+    }
+    ScreenColumn(modifier) {
         Card(
             colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
-            border = BorderStroke(1.dp, LocalPalette.current.accent.copy(alpha = .28f)),
+            border = BorderStroke(1.dp, LocalPalette.current.accent.copy(alpha = .32f)),
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        if (active !=
-                            null
-                        ) {
-                            "ТРЕНИРОВКА В ПРОЦЕССЕ"
-                        } else {
-                            "СЛЕДУЮЩАЯ ТРЕНИРОВКА"
-                        },
-                        color = LocalPalette.current.secondary,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        active?.planName?.removePrefix("Демо · ") ?: next?.name?.removePrefix("Демо · ") ?: "Создай план",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = LocalPalette.current.text,
-                    )
-                    Text(
-                        targetGroups.ifBlank {
-                            "Целевые группы не указаны"
-                        },
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "За 7 дней · " + russianCount(weekCount, "тренировка", "тренировки", "тренировок"),
+                            color = LocalPalette.current.secondary,
+                        )
+                    }
+                    HomeHeroArtwork(Modifier.size(64.dp), LocalPalette.current.accent, LocalPalette.current.secondary)
                 }
-                HomeHeroArtwork(
-                    modifier = Modifier.size(74.dp),
-                    primaryColor = LocalPalette.current.accent,
-                    secondaryColor = LocalPalette.current.secondary,
+                PrimaryActionButton(
+                    when {
+                        active != null -> "Продолжить тренировку"
+                        workoutToday != null || starting -> "Начать тренировку"
+                        needsPlan -> "Составить план"
+                        else -> "Сегодня отдых"
+                    },
+                    {
+                        if (!starting) when {
+                            active != null -> navigate("Зал")
+                            workoutToday != null -> {
+                                starting = true
+                                vm.start(workoutToday.id) { error ->
+                                    starting = false
+                                    if (error == null) navigate("Зал")
+                                }
+                            }
+                            needsPlan -> showPlanHelp = true
+                            else -> showRest = true
+                        }
+                    },
+                    if (onboardingStep == 6) {
+                        Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(16.dp)).padding(2.dp)
+                    } else Modifier,
+                    "start-workout",
                 )
             }
         }
-        if (workoutPreviewNames.isNotEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text("В зале", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                            Text(
-                                "${workoutPreviewNames.size} упражнений · обзор плана",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        TextButton(onClick = { navigate("Зал") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Открыть зал") }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        workoutPreviewNames.take(4).forEach { name ->
-                            Column(Modifier.width(116.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                ExerciseArtwork(name, Modifier.fillMaxWidth().height(72.dp))
-                                Text(
-                                    name,
-                                    color = LocalPalette.current.text,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        val names = state.plans.associate { it.id to it.name }
+        OutlinedButton(onClick = { showCalendar = !showCalendar }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (showCalendar) "Скрыть календарь тренировок ↑" else "Показать календарь тренировок ↓")
         }
-        PrimaryActionButton(
-            if (active !=
-                null
-            ) {
-                "Продолжить тренировку"
-            } else {
-                "Начать тренировку"
-            },
-            {
-                if (active ==
-                    null
-                ) {
-                    vm.start(next?.id)
-                }
-                navigate("Зал")
-            },
-            Modifier,
-            "start-workout",
-            enabled = active != null || next != null,
-        )
-        if (active == null &&
-            next == null
-        ) {
-            TextButton(onClick = {
-                navigate("План")
-            }, modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)) { Text("Создать план тренировок") }
-        }
-        if (cycle.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Цикл",
-                        color = LocalPalette.current.text,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        russianCount(cycle.size, "тренировка", "тренировки", "тренировок"),
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    cycle.forEach { plan ->
-                        val selected = plan.id == next?.id
-                        val completed = plan.id == lastPlanId
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = if (selected) LocalPalette.current.accent.copy(alpha = .18f) else LocalPalette.current.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) LocalPalette.current.accent else LocalPalette.current.muted.copy(alpha = .2f),
-                            ),
-                        ) {
-                            Text(
-                                plan.name.removePrefix("Демо · ") + when {
-                                    selected -> " · текущая"
-                                    completed -> " · готово"
-                                    else -> ""
-                                },
-                                Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                color = if (selected) LocalPalette.current.secondary else LocalPalette.current.text,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface), onClick = { navigate("История") }) {
-            Row(
-                Modifier.fillMaxWidth().padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Последняя тренировка", color = LocalPalette.current.text, fontWeight = FontWeight.SemiBold)
-                    state.history.firstOrNull()?.let { session ->
-                        Text(session.planName.removePrefix("Демо · "), color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${date(
-                                session.endedAt ?: session.startedAt,
-                            )} · ${russianCount(
-                                session.exercises.size,
-                                "упражнение",
-                                "упражнения",
-                                "упражнений",
-                            )} · ${russianCount(
-                                session.completedSets,
-                                "рабочий подход",
-                                "рабочих подхода",
-                                "рабочих подходов",
-                            )} · макс. ${session.maxWeightKg?.let {
-                                formatWeight(it, state.settings.weightUnit)
-                            } ?: "—"}",
-                            color = LocalPalette.current.muted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                        ?: Text(
-                            "История появится после первой тренировки",
-                            color = LocalPalette.current.muted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                }
-            }
+        if (showCalendar) {
+            WorkoutCalendar(state.history, { day -> program?.workoutIdsOn(day)?.mapNotNull(names::get)?.joinToString(", ")?.takeIf { it.isNotEmpty() } })
         }
         Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                val compactWidth = LocalConfiguration.current.screenWidthDp < 390
-                val heading: @Composable () -> Unit = {
-                    Column(Modifier.weight(1f)) {
-                        Text("Прогресс", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                        Text(
-                            progressExercise ?: "Пока нет записей",
-                            color = LocalPalette.current.muted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Рекорды", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (recordPreferences.selectedNames.isEmpty()) {
+                    Text("Выбери упражнения в настройках.", color = LocalPalette.current.muted)
+                    TextButton(onClick = { navigate("Настройки") }) { Text("Выбрать упражнения") }
                 }
-                val actions: @Composable () -> Unit = {
-                    if (exerciseNames.size >
-                        1
-                    ) {
-                        TextButton(onClick = {
-                            selectedExercise =
-                                exerciseNames[(exerciseNames.indexOf(progressExercise) + 1).mod(exerciseNames.size)]
-                        }) { Text("Сменить") }
+                recordPreferences.selectedNames.sorted().forEach { name ->
+                    val record = calculateProgress(state.history, name).maxWeightKg
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(name, Modifier.weight(1f))
+                        Text(record?.let { formatWeight(it, state.settings.weightUnit) } ?: "—", color = LocalPalette.current.secondary)
                     }
-                    TextButton(onClick = { navigate("Прогресс") }, modifier = Modifier.testTag("home-progress-all")) { Text("Все") }
-                }
-                if (compactWidth) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { heading() }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        heading()
-                        actions()
-                    }
-                }
-                val latest = progressPoints.lastOrNull()
-                val previous = progressPoints.dropLast(1).lastOrNull()
-                if (latest !=
-                    null
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            formatWeight(latest.value, state.settings.weightUnit),
-                            color = LocalPalette.current.secondary,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        previous?.let {
-                            val change = latest.value - it.value
-                            val prefix = if (change >= 0) "+" else "−"
-                            Text(
-                                "$prefix${formatWeight(kotlin.math.abs(change), state.settings.weightUnit)} к прошлой",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-                if (progressExercise !=
-                    null
-                ) {
-                    TrendGraph(
-                        state.history,
-                        progressExercise,
-                        System.currentTimeMillis() - 30 * 86_400_000L,
-                        ProgressMetric.MAX_WEIGHT,
-                        state.settings.weightUnit,
-                        height = 112.dp,
-                        showLabels = false,
-                        onPointClick = { navigate("Прогресс") },
-                    )
-                } else {
-                    Text(
-                        "Заверши силовой подход — здесь появится график.",
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
-
-@Composable
-private fun CoachScreen(
-    state: DiarySnapshot,
-    vm: DiaryViewModel,
-    modifier: Modifier,
-    showDemoProfile: Boolean,
-    openDemoProfile: () -> Unit,
-    openSettings: () -> Unit,
-) {
-    var search by remember { mutableStateOf("") }
-    var sortByRecent by remember { mutableStateOf(false) }
-    var addProfile by remember { mutableStateOf(false) }
-    var renameProfile by remember { mutableStateOf<DiaryProfile?>(null) }
-    var assignToProfile by remember { mutableStateOf<DiaryProfile?>(null) }
-    var selectedPlanId by remember { mutableStateOf<String?>(null) }
-    val visibleProfiles = state.profiles.filter { it.name.contains(search.trim(), ignoreCase = true) }
-    val orderedProfiles = if (sortByRecent) {
-        visibleProfiles.sortedByDescending { it.lastImportedAt ?: it.lastCompletedAt ?: it.createdAt }
-    } else {
-        visibleProfiles.sortedBy { it.name.lowercase(Locale.getDefault()) }
-    }
-
-    ScreenColumn(modifier) {
-        ScreenTitle("Подопечные", "Локальные дневники на этом устройстве")
-        if (showDemoProfile) {
-            OutlinedButton(onClick = openDemoProfile, modifier = Modifier.fillMaxWidth()) {
-                Text("Создать / открыть тестовый профиль")
-            }
-        }
-        if (showDemoProfile) {
-            OutlinedButton(onClick = { vm.createDemoReportsProfile() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Загрузить демонстрационные тренировки")
-            }
-        }
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Поиск профиля") }, singleLine = true)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !sortByRecent, onClick = { sortByRecent = false }, label = { Text("По имени") })
-                FilterChip(selected = sortByRecent, onClick = { sortByRecent = true }, label = { Text("По активности") })
-            }
-            Button(onClick = { addProfile = true }) { Text("Добавить профиль") }
-        }
-        orderedProfiles.forEach { profile ->
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(
-                            Modifier.size(44.dp).background(LocalPalette.current.accent, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                profile.displayNameForUi().take(1).uppercase(Locale.getDefault()),
-                                color = LocalPalette.current.background,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                profile.displayNameForUi(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = LocalPalette.current.text,
-                            )
-                            Text(
-                                if (profile.kind ==
-                                    ProfileKind.PERSONAL
-                                ) {
-                                    "Личный дневник"
-                                } else {
-                                    "Подопечный"
-                                },
-                                color = LocalPalette.current.muted,
-                            )
-                        }
-                    }
-                    Text(
-                        "${profile.completedWorkouts} завершённых тренировок${profile.lastCompletedAt?.let {
-                            " · последняя ${date(it)}"
-                        } ?: ""}",
-                        color = LocalPalette.current.muted,
-                    )
-                    Text(
-                        profile.lastImportedAt?.let { "Последний импорт отчёта · ${date(it)}" }
-                            ?: if (profile.kind ==
-                                ProfileKind.PERSONAL
-                            ) {
-                                "Личный профиль"
-                            } else {
-                                "Импортированных отчётов пока нет"
-                            },
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (profile.kind == ProfileKind.TRAINEE) {
-                        val linked = state.trustedLinks.any { it.localProfileId == profile.id }
-                        Text(
-                            if (linked) "Устройство связано · файлы защищены" else "Доверенное устройство не подключено",
-                            color = LocalPalette.current.muted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        OutlinedButton(onClick = {
-                            vm.setActiveProfile(profile.id) { error ->
-                                if (error ==
-                                    null
-                                ) {
-                                    openSettings()
-                                }
-                            }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Связь и обмен файлами") }
-                    }
-                    val largeFont = LocalDensity.current.fontScale >= 1.3f
-                    val actions: @Composable (Modifier) -> Unit = { buttonModifier ->
-                        if (state.activeProfileId ==
-                            profile.id
-                        ) {
-                            Text("Выбран", color = LocalPalette.current.secondary, modifier = Modifier.padding(12.dp))
-                        } else {
-                            OutlinedButton(
-                                onClick = { vm.setActiveProfile(profile.id) },
-                                modifier = buttonModifier.testTag("profile-open-diary"),
-                            ) { Text("Открыть дневник") }
-                        }
-                        if (profile.kind ==
-                            ProfileKind.TRAINEE
-                        ) {
-                            TextButton(onClick = { renameProfile = profile }, modifier = buttonModifier) { Text("Переименовать") }
-                        }
-                    }
-                    if (largeFont) {
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            actions(Modifier.fillMaxWidth())
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            actions(Modifier)
-                        }
-                    }
-                    if (profile.kind == ProfileKind.TRAINEE) {
-                        val assignments = state.assignments.filter { it.profileId == profile.id }
-                        val unassignedPlans = state.trainerPlans.filterNot { source -> assignments.any { it.sourcePlanId == source.id } }
-                        Text("Назначенные программы", fontWeight = FontWeight.SemiBold, color = LocalPalette.current.text)
-                        if (assignments.isEmpty()) Text("Программ пока нет.", color = LocalPalette.current.muted)
-                        assignments.forEach { assignment ->
-                            Column(Modifier.fillMaxWidth().padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${assignment.planName} · версия ${assignment.version}", color = LocalPalette.current.text)
-                                if (assignment.assignedPlanVersion >
-                                    assignment.version
-                                ) {
-                                    Text(
-                                        "Есть локальные изменения программы.",
-                                        color = LocalPalette.current.muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                if (assignment.sourceVersion > assignment.version && assignment.pendingPlan == null) {
-                                    Text("Доступна версия ${assignment.sourceVersion}.", color = LocalPalette.current.secondary)
-                                    if (state.activeProfileId ==
-                                        personalProfileId
-                                    ) {
-                                        TextButton(onClick = {
-                                            vm.stageAssignmentUpdate(assignment.id)
-                                        }) { Text("Подготовить обновление") }
-                                    } else {
-                                        TextButton(onClick = {
-                                            vm.setActiveProfile(personalProfileId)
-                                        }) { Text("Открыть личный профиль для обновления") }
-                                    }
-                                }
-                                assignment.pendingPlan?.let { incoming ->
-                                    Text(
-                                        "Обновление до версии ${assignment.pendingVersion}",
-                                        color = LocalPalette.current.secondary,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    if (assignment.pendingVersion != null && assignment.sourceVersion > assignment.pendingVersion) {
-                                        Text(
-                                            "Конфликт версий: доступна более новая версия ${assignment.sourceVersion}.",
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                        if (!assignment.pendingAccepted &&
-                                            state.activeProfileId == personalProfileId
-                                        ) {
-                                            TextButton(onClick = {
-                                                vm.stageAssignmentUpdate(assignment.id)
-                                            }) { Text("Подготовить последнюю версию") }
-                                        } else if (!assignment.pendingAccepted) {
-                                            Text("Ожидается обновление от тренера.", color = LocalPalette.current.muted)
-                                        } else {
-                                            Text(
-                                                "Принятая версия применится после тренировки; затем можно проверить новую.",
-                                                color = LocalPalette.current.muted,
-                                            )
-                                        }
-                                    } else if (state.activeProfileId == profile.id) {
-                                        val current = state.plans.firstOrNull { it.id == assignment.assignedPlanId }
-                                        if (current !=
-                                            null
-                                        ) {
-                                            planDiffSummary(current, incoming).forEach {
-                                                Text(
-                                                    "• $it",
-                                                    color = LocalPalette.current.muted,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                )
-                                            }
-                                        }
-                                        if (assignment.pendingAccepted) {
-                                            Text(
-                                                "Принято. Программа применится после завершения активной тренировки.",
-                                                color = LocalPalette.current.secondary,
-                                            )
-                                        } else {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Button(onClick = { vm.acceptAssignmentUpdate(assignment.id) }) { Text("Принять") }
-                                                TextButton(onClick = { vm.rejectAssignmentUpdate(assignment.id) }) { Text("Отклонить") }
-                                            }
-                                        }
-                                    } else {
-                                        TextButton(onClick = { vm.setActiveProfile(profile.id) }) { Text("Открыть для проверки") }
-                                    }
-                                }
-                            }
-                        }
-                        if (unassignedPlans.isEmpty()) {
-                            Text(
-                                "Все личные программы уже назначены этому профилю.",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        OutlinedButton(onClick = {
-                            assignToProfile = profile
-                            selectedPlanId = unassignedPlans.firstOrNull()?.id
-                        }, enabled = unassignedPlans.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Назначить программу") }
-                    }
-                }
-            }
-        }
-        if (orderedProfiles.isEmpty()) Text("Профили не найдены.", color = LocalPalette.current.muted)
-    }
-
-    if (addProfile) {
-        PlanNameDialog("Новый подопечный", "", onDismiss = { addProfile = false }, onSave = {
-            vm.createTraineeProfile(it)
-            addProfile =
-                false
-        })
-    }
-    renameProfile?.let { profile ->
-        PlanNameDialog("Переименовать профиль", profile.displayNameForUi(), onDismiss = { renameProfile = null }, onSave = {
-            vm.renameProfile(profile.id, it)
-            renameProfile =
-                null
-        })
-    }
-    assignToProfile?.let { profile ->
-        val assignedSourceIds = state.assignments.filter { it.profileId == profile.id }.mapTo(mutableSetOf()) { it.sourcePlanId }
-        val availablePlans = state.trainerPlans.filterNot { it.id in assignedSourceIds }
-        AlertDialog(
-            onDismissRequest = { assignToProfile = null },
-            title = { Text("Назначить программу · ${profile.displayNameForUi()}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    availablePlans.forEach { plan ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = selectedPlanId == plan.id, onClick = { selectedPlanId = plan.id })
-                            Text(plan.name, color = LocalPalette.current.text)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        selectedPlanId?.let { vm.assignPlanToProfile(it, profile.id) }
-                        assignToProfile = null
-                    },
-                    enabled =
-                    selectedPlanId != null,
-                ) { Text("Назначить") }
-            },
-            dismissButton = { TextButton(onClick = { assignToProfile = null }) { Text("Назад") } },
-        )
-    }
-}
-
-private fun planDiffSummary(current: TrainingPlan, incoming: TrainingPlan): List<String> = describePlanChanges(current, incoming)
 
 @Composable
 private fun GymScreen(
     state: DiarySnapshot,
     vm: DiaryViewModel,
     modifier: Modifier,
+    onboardingStep: Int,
     confirm: (String) -> Unit,
-    openCatalog: () -> Unit,
+    openCatalog: (String?) -> Unit,
     openExercise: (String) -> Unit,
+    templates: @Composable ((String?) -> Unit) -> Unit,
 ) {
     val session = state.activeSession
     val scrollState = rememberScrollState()
@@ -1548,72 +1201,17 @@ private fun GymScreen(
     var showCommentDialog by remember(session?.id) { mutableStateOf(false) }
     var commentDraft by rememberSaveable(session?.id) { mutableStateOf(session?.comment.orEmpty()) }
     ScreenColumn(modifier, scrollState, { viewportCoordinates = it }) {
-        if (session == null) ScreenTitle("Зал", "Отмечай фактические подходы")
         if (session == null) {
-            val recommended = state.nextPlan
-            recommended?.let { plan ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
-                    border = BorderStroke(1.dp, LocalPalette.current.accent.copy(alpha = .4f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "СЛЕДУЮЩАЯ ТРЕНИРОВКА",
-                            color = LocalPalette.current.secondary,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            plan.exercises.firstOrNull()?.let { ExerciseArtwork(it.name, Modifier.size(56.dp)) }
-                            Column {
-                                Text(
-                                    plan.name,
-                                    color = LocalPalette.current.text,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    targetMuscleGroupsForExercises(plan.exercises.map { it.name }).joinToString(" · ") { it.compactLabel }
-                                        .ifBlank { "${plan.exercises.size} упражнений по плану" },
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                        PrimaryActionButton("Начать тренировку", { vm.start(plan.id) })
-                    }
-                }
+            OutlinedButton(
+                onClick = { openCatalog(null) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+                    if (onboardingStep == 2) Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(14.dp))
+                    else Modifier,
+                ),
+            ) {
+                Text("Каталог упражнений")
             }
-            Text(
-                "Другие тренировки",
-                style = MaterialTheme.typography.titleMedium,
-                color = LocalPalette.current.text,
-                fontWeight = FontWeight.Bold,
-            )
-            state.plans.forEach { plan ->
-                if (plan.id == recommended?.id) return@forEach
-                Card(onClick = { vm.start(plan.id) }, colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        plan.exercises.firstOrNull()?.let { ExerciseArtwork(it.name, Modifier.size(48.dp)) }
-                        Column(Modifier.weight(1f)) {
-                            Text(plan.name.removePrefix("Демо · "), fontWeight = FontWeight.Bold, color = LocalPalette.current.text)
-                            Text(
-                                "${plan.exercises.size} упражнений",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Text("Начать", color = LocalPalette.current.secondary, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            OutlinedButton(onClick = openCatalog, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text("Открыть каталог упражнений")
-            }
+            templates(openCatalog)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2007,6 +1605,7 @@ private fun ExerciseDetailScreen(
     vm: DiaryViewModel,
     tick: Long,
     modifier: Modifier,
+    templateExercise: PlanExercise?,
     onBack: () -> Unit,
     openSession: (String) -> Unit,
 ) {
@@ -2068,6 +1667,10 @@ private fun ExerciseDetailScreen(
                 when (selectedTab) {
                     0 -> {
                         ExerciseArtwork(name, Modifier.fillMaxWidth().height(190.dp))
+                        templateExercise?.let { exercise ->
+                            val reps = exercise.targetReps.ifBlank { "—" }
+                            Text("По шаблону · ${exercise.plannedSets} × $reps", fontWeight = FontWeight.Bold)
+                        }
                         val stackSummaryCards = largeFont || LocalConfiguration.current.screenWidthDp <= 400
                         val previousWorkoutCard: @Composable (Modifier) -> Unit = { cardModifier ->
                             Card(
@@ -2202,8 +1805,6 @@ private fun ExerciseDetailScreen(
                                     }
                                 }
                             }
-                            val plan = state.plans.firstOrNull { p -> p.exercises.any { it.name == name } }
-                            if (plan != null) PrimaryActionButton("Начать тренировку", { vm.start(plan.id) })
                         }
                     }
                     1 -> {
@@ -2648,27 +2249,37 @@ private fun CompactNumberField(
 }
 
 @Composable
-private fun PlanScreen(
+private fun WorkoutTemplates(
     state: DiarySnapshot,
     vm: DiaryViewModel,
-    modifier: Modifier,
     openCatalog: (String) -> Unit,
-    openExercise: (String) -> Unit,
+    onboardingStep: Int,
+    openExercise: (PlanExercise) -> Unit,
 ) {
-    val cyclePositions = state.plans.filter { it.inCycle }.mapIndexed { index, plan -> plan.id to index + 1 }.toMap()
     var selectedPlanId by rememberSaveable { mutableStateOf(state.nextPlan?.id ?: state.plans.firstOrNull()?.id) }
     val selectedPlan = state.plans.firstOrNull { it.id == selectedPlanId } ?: state.nextPlan ?: state.plans.firstOrNull()
     var addToPlan by remember { mutableStateOf<TrainingPlan?>(null) }
     var exerciseName by remember { mutableStateOf("") }
     var createPlan by remember { mutableStateOf(false) }
+    var showPresets by rememberSaveable { mutableStateOf(false) }
+    var presetGroup by rememberSaveable { mutableStateOf<ExerciseMuscleGroup?>(null) }
     var renamePlan by remember { mutableStateOf<TrainingPlan?>(null) }
     var deletePlan by remember { mutableStateOf<TrainingPlan?>(null) }
     var editExercise by remember { mutableStateOf<Pair<TrainingPlan, PlanExercise>?>(null) }
     var removeExercise by remember { mutableStateOf<Pair<TrainingPlan, PlanExercise>?>(null) }
     var exerciseActionsFor by remember { mutableStateOf<String?>(null) }
-    ScreenColumn(modifier) {
-        ScreenTitle("План", "Создавай шаблоны и настраивай тренировочный цикл")
-        Button(onClick = { createPlan = true }, modifier = Modifier.fillMaxWidth()) { Text("Создать тренировку") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Шаблоны тренировок", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Button(
+            onClick = { createPlan = true },
+            modifier = Modifier.fillMaxWidth().then(
+                if (onboardingStep == 1) Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(14.dp))
+                else Modifier,
+            ),
+        ) { Text("Создать тренировку") }
+        OutlinedButton(onClick = { showPresets = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Выбрать готовую тренировку")
+        }
         if (state.plans.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.plans.sortedBy { it.position }.forEach { plan ->
@@ -2677,30 +2288,10 @@ private fun PlanScreen(
                         selectedPlanId = plan.id
                     }, label = {
                         Text(
-                            if (plan.inCycle) {
-                                "${cyclePositions[plan.id]}. ${plan.name.removePrefix(
-                                    "Демо · ",
-                                )}"
-                            } else {
-                                plan.name.removePrefix("Демо · ")
-                            },
+                            plan.name.removePrefix("Демо · "),
                             maxLines = 1,
                         )
                     })
-                }
-            }
-        }
-        if (state.plans.isEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Пока нет планов", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Можно начать с пустого плана или добавить предложенный цикл. Это не создаст историю тренировок.",
-                        color = LocalPalette.current.muted,
-                    )
-                    OutlinedButton(onClick = {
-                        vm.createStarterPlans()
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Добавить стартовый цикл Push · Legs · Pull · Up") }
                 }
             }
         }
@@ -2715,10 +2306,6 @@ private fun PlanScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = LocalPalette.current.text,
                             )
-                            Text(
-                                if (plan.inCycle) "${cyclePositions[plan.id]} · в цикле" else "Вне цикла",
-                                color = LocalPalette.current.muted,
-                            )
                         }
                         Box {
                             var menu by remember(plan.id) { mutableStateOf(false) }
@@ -2730,14 +2317,6 @@ private fun PlanScreen(
                                 },
                             ) { NavigationGlyph(NavigationIcon.MORE) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Поднять в цикле") }, onClick = {
-                                    vm.movePlan(plan.id, -1)
-                                    menu = false
-                                })
-                                DropdownMenuItem(text = { Text("Опустить в цикле") }, onClick = {
-                                    vm.movePlan(plan.id, 1)
-                                    menu = false
-                                })
                                 DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
                                     renamePlan = plan
                                     menu = false
@@ -2745,11 +2324,6 @@ private fun PlanScreen(
                                 DropdownMenuItem(text = { Text("Дублировать") }, onClick = {
                                     vm.duplicatePlan(plan.id)
                                     menu = false
-                                })
-                                DropdownMenuItem(text = { Text(if (plan.inCycle) "Убрать из цикла" else "В цикл") }, onClick = {
-                                    vm.setPlanInCycle(plan.id, !plan.inCycle)
-                                    menu =
-                                        false
                                 })
                                 DropdownMenuItem(text = { Text("Удалить") }, enabled = state.activeSession?.planId != plan.id, onClick = {
                                     deletePlan =
@@ -2770,7 +2344,7 @@ private fun PlanScreen(
                                 summary = "${exercise.plannedSets}×${exercise.targetReps.ifBlank {
                                     "—"
                                 }} · ${displayWeight(exercise.targetWeight, state.settings.weightUnit).ifBlank { "без веса" }}",
-                                onOpen = { openExercise(exercise.name) },
+                                onOpen = { openExercise(exercise) },
                                 onMove = { exerciseActionsFor = exercise.id },
                                 onMenu = { exerciseActionsFor = exercise.id },
                             )
@@ -2828,14 +2402,56 @@ private fun PlanScreen(
             }) { Text("Назад") }
         })
     }
+    if (showPresets) {
+        val group = presetGroup
+        AlertDialog(
+            onDismissRequest = { showPresets = false; presetGroup = null },
+            title = { Text(group?.presetLabel ?: "Готовые тренировки") },
+            text = {
+                key(group) {
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        if (group == null) {
+                            workoutPresetsByGroup.keys.forEach { item ->
+                                TextButton(onClick = { presetGroup = item }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(item.presetLabel, Modifier.fillMaxWidth())
+                                }
+                            }
+                        } else {
+                            workoutPresetsByGroup.getValue(group).forEach { preset ->
+                                TextButton(onClick = {
+                                    vm.addWorkoutPreset(preset)
+                                    showPresets = false
+                                    presetGroup = null
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(preset.name.substringAfter(" · "))
+                                        Text(
+                                            preset.exercises.joinToString(" · ") { it.name },
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPresets = false; presetGroup = null }) { Text("Закрыть") }
+            },
+            dismissButton = if (group != null) {
+                { TextButton(onClick = { presetGroup = null }) { Text("Группы мышц") } }
+            } else null,
+        )
+    }
     if (createPlan) {
-        PlanNameDialog("Новый план", "", onDismiss = { createPlan = false }, onSave = {
+        PlanNameDialog("Новая тренировка", "", onDismiss = { createPlan = false }, onSave = {
             vm.createPlan(it)
             createPlan = false
         })
     }
     renamePlan?.let { plan ->
-        PlanNameDialog("Переименовать план", plan.name, onDismiss = { renamePlan = null }, onSave = {
+        PlanNameDialog("Переименовать тренировку", plan.name, onDismiss = { renamePlan = null }, onSave = {
             vm.renamePlan(plan.id, it)
             renamePlan =
                 null
@@ -2937,1071 +2553,7 @@ private fun ExercisePlanDialog(exercise: PlanExercise, unit: WeightUnit, onDismi
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("Назад") } })
 }
 
-@Composable
-private fun SettingsScreen(
-    state: DiarySnapshot,
-    vm: DiaryViewModel,
-    modifier: Modifier,
-    incomingUri: Uri?,
-    onIncomingConsumed: () -> Unit,
-    openProfiles: () -> Unit,
-    exchangeOnly: Boolean = false,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showExchange by rememberSaveable(exchangeOnly) { mutableStateOf(exchangeOnly) }
-    var status by remember { mutableStateOf("") }
-    var exchangePreview by remember { mutableStateOf<ExchangePreview?>(null) }
-    var exchangeFile by remember { mutableStateOf<ByteArray?>(null) }
-    var selectedResultsLink by remember { mutableStateOf<TrustedLinkSummary?>(null) }
-    var selectedSessions by remember { mutableStateOf(setOf<String>()) }
-    var selectedProgramLink by remember { mutableStateOf<TrustedLinkSummary?>(null) }
-    var revokeTarget by remember { mutableStateOf<TrustedLinkSummary?>(null) }
-    var exchangeError by remember { mutableStateOf<String?>(null) }
-    var showCreateBackup by remember { mutableStateOf(false) }
-    var newPassword by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var pendingPassword by remember { mutableStateOf<String?>(null) }
-    var encryptedBackup by remember { mutableStateOf<ByteArray?>(null) }
-    var restorePassword by remember { mutableStateOf("") }
-    var askRestorePassword by remember { mutableStateOf(false) }
-    var confirmRestore by remember { mutableStateOf(false) }
-    val snapshotStore = remember(context) { ConnectedSnapshotStore(context) }
-    var connectedSnapshots by remember { mutableStateOf(emptyList<TrainingSnapshot>()) }
-    var showSnapshotSessions by remember { mutableStateOf(false) }
-    var showSnapshotRange by remember { mutableStateOf(false) }
-    var selectedSnapshot by remember { mutableStateOf<TrainingSnapshot?>(null) }
-    var selectedSnapshotSessionId by remember { mutableStateOf<String?>(null) }
-    var rangeStart by rememberSaveable { mutableStateOf(java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(30).toString()) }
-    var rangeEnd by rememberSaveable { mutableStateOf(java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()) }
-
-    LaunchedEffect(snapshotStore, exchangeOnly) {
-        if (exchangeOnly) {
-            val result = withContext(Dispatchers.IO) { runCatching { snapshotStore.list() } }
-            result.onSuccess { connectedSnapshots = it }.onFailure { exchangeError = it.message ?: "Не удалось загрузить снимки" }
-        }
-    }
-
-    fun shareOutput(bytes: ByteArray, filename: String, mime: String) {
-        scope.launch(Dispatchers.IO) {
-            val result = runCatching { writeExchangeFile(context, bytes, filename) }
-            withContext(Dispatchers.Main) {
-                result.onSuccess { uri ->
-                    runCatching { shareExchangeUri(context, uri, mime) }
-                        .onSuccess { status = "Файл передан в меню отправки. Это не подтверждает доставку или импорт." }
-                        .onFailure { exchangeError = it.message ?: "Не удалось открыть меню отправки" }
-                }
-                    .onFailure { exchangeError = it.message ?: "Не удалось подготовить файл" }
-            }
-        }
-    }
-
-    fun handleExchangeFile(bytes: ByteArray) {
-        val pairing = runCatching { ExchangeCrypto.decodePairing(bytes) }.getOrNull()
-        when {
-            pairing?.kind == "request" -> vm.respondToPairingInvite(bytes, personalProfileId) { response ->
-                shareOutput(response.file, "RepTrack-${System.currentTimeMillis()}.rptinvite", "application/vnd.reptrack.invite")
-                status = "Ответ создан. Сверьте отпечаток ${response.fingerprint} по независимому каналу перед подтверждением связи."
-            }
-            pairing?.kind == "response" -> vm.processPairingResponse(bytes) { pending ->
-                status =
-                    "Отпечаток связи: ${pending.fingerprint}. Сверь его с собеседником по независимому каналу, затем подтверди связь ниже."
-            }
-            else -> {
-                exchangeFile = bytes
-                vm.previewExchange(bytes) { exchangePreview = it }
-            }
-        }
-    }
-
-    LaunchedEffect(incomingUri) {
-        if (incomingUri != null) {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(incomingUri)?.use { it.readLimited(maxExchangeBytes) }
-                        ?: error("Не удалось открыть файл")
-                }
-            }
-            result.onSuccess(::handleExchangeFile).onFailure { exchangeError = it.message ?: "Не удалось прочитать файл" }
-            onIncomingConsumed()
-        }
-    }
-
-    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.reptrack.backup")) { uri ->
-        val password = pendingPassword
-        pendingPassword = null
-        if (uri != null && password != null) {
-            vm.createEncryptedBackup(password) { bytes ->
-                scope.launch(Dispatchers.IO) {
-                    val result = runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: error("Не удалось открыть файл для записи")
-                    }
-                    withContext(Dispatchers.Main) {
-                        status =
-                            if (result.isSuccess) {
-                                "Зашифрованная копия сохранена."
-                            } else {
-                                result.exceptionOrNull()?.message
-                                    ?: "Не удалось сохранить копию"
-                            }
-                    }
-                }
-            }
-        }
-    }
-    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                val result = runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readLimited(maxBackupBytes + 64) }
-                        ?: error("Не удалось открыть файл")
-                }
-                withContext(Dispatchers.Main) {
-                    result.onSuccess {
-                        encryptedBackup = it
-                        askRestorePassword = true
-                    }.onFailure {
-                        status =
-                            it.message ?: "Не удалось прочитать копию"
-                    }
-                }
-            }
-        }
-    }
-    val savePlans = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            vm.exportPlans { bytes ->
-                scope.launch(Dispatchers.IO) {
-                    val result = runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: error("Не удалось открыть файл для записи")
-                    }
-                    withContext(Dispatchers.Main) {
-                        status =
-                            if (result.isSuccess) {
-                                "Планы экспортированы."
-                            } else {
-                                result.exceptionOrNull()?.message
-                                    ?: "Не удалось сохранить планы"
-                            }
-                    }
-                }
-            }
-        }
-    }
-    val openPlans = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                val result = runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readLimited(maxBackupBytes) }
-                        ?: error("Не удалось открыть файл")
-                }
-                withContext(Dispatchers.Main) {
-                    result.onSuccess {
-                        vm.importPlans(it) { error ->
-                            status =
-                                error ?: "Планы импортированы как новые шаблоны."
-                        }
-                    }.onFailure { status = it.message ?: "Не удалось прочитать планы" }
-                }
-            }
-        }
-    }
-    val openExchange = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                val result = runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readLimited(maxExchangeBytes) }
-                        ?: error("Не удалось открыть файл")
-                }
-                withContext(Dispatchers.Main) {
-                    result.onSuccess(::handleExchangeFile).onFailure {
-                        exchangeError =
-                            it.message ?: "Не удалось прочитать файл"
-                    }
-                }
-            }
-        }
-    }
-    val openSnapshot = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                val result = runCatching {
-                    val bytes =
-                        context.contentResolver.openInputStream(uri)?.use { it.readLimited(maxExchangePayloadBytes) }
-                            ?: error("Не удалось открыть файл")
-                    val snapshot = decodeTrainingSnapshot(bytes)
-                    snapshotStore.save(snapshot)
-                    snapshotStore.list()
-                }
-                withContext(Dispatchers.Main) {
-                    result.onSuccess {
-                        connectedSnapshots = it
-                        status = "Снимок подключён отдельно от текущего дневника."
-                    }
-                        .onFailure { exchangeError = it.message ?: "Не удалось подключить снимок" }
-                }
-            }
-        }
-    }
-
-    fun saveAndShareSnapshot(snapshot: TrainingSnapshot) {
-        scope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                snapshotStore.save(snapshot)
-                val bytes = encodeTrainingSnapshot(snapshot)
-                writeExchangeFile(context, bytes, "RepTrack-${snapshot.id}.rptsnapshot", maxExchangePayloadBytes)
-            }
-            withContext(Dispatchers.Main) {
-                result.onSuccess { uri ->
-                    connectedSnapshots = runCatching { snapshotStore.list() }.getOrDefault(connectedSnapshots)
-                    status = "Снимок сохранён отдельно; исходный дневник не изменён."
-                    runCatching { shareExchangeUri(context, uri, "application/vnd.reptrack.snapshot") }
-                        .onFailure { exchangeError = it.message ?: "Не удалось открыть отправку снимка" }
-                }.onFailure { exchangeError = it.message ?: "Не удалось сохранить снимок" }
-            }
-        }
-    }
-
-    ScreenColumn(modifier) {
-        ScreenTitle(
-            if (exchangeOnly) "Обмен" else "Настройки",
-            if (exchangeOnly) "Профиль, связи и отдельные снимки тренировок" else "Локальные параметры приложения",
-        )
-        if (!exchangeOnly) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Единицы веса", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = state.settings.weightUnit == WeightUnit.KG, onClick = {
-                            vm.setWeightUnit(WeightUnit.KG)
-                        }, label = { Text("Килограммы") })
-                        FilterChip(selected = state.settings.weightUnit == WeightUnit.LB, onClick = {
-                            vm.setWeightUnit(WeightUnit.LB)
-                        }, label = { Text("Фунты") })
-                    }
-                    Text(
-                        "Вес в истории хранится в единой базе и только пересчитывается при отображении.",
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Цветовая схема", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DiaryTheme.entries.forEach { theme ->
-                            val selected = state.settings.theme == theme
-                            val preview = paletteFor(theme)
-                            Surface(
-                                modifier = Modifier.semantics {
-                                    this.selected = selected
-                                }.testTag("theme-${theme.name.lowercase(Locale.ROOT)}"),
-                                onClick = { vm.setTheme(theme) },
-                                shape = MaterialTheme.shapes.medium,
-                                color = preview.background,
-                                border = BorderStroke(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) LocalPalette.current.accent else LocalPalette.current.muted.copy(alpha = .35f),
-                                ),
-                            ) {
-                                Column(
-                                    Modifier.width(112.dp).heightIn(min = 90.dp).padding(10.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Box(Modifier.size(22.dp).background(preview.surface, CircleShape))
-                                        Box(Modifier.size(22.dp).background(preview.accent, CircleShape))
-                                        Box(Modifier.size(22.dp).background(preview.secondary, CircleShape))
-                                        if (selected) {
-                                            Text(
-                                                "✓",
-                                                color = preview.text,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.semantics {
-                                                    contentDescription =
-                                                        "Выбрано"
-                                                },
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        theme.title(),
-                                        color = preview.text,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 2,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Таймер отдыха", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                        Text("После отметки подхода", color = LocalPalette.current.muted)
-                    }
-                    Switch(checked = state.settings.restTimerEnabled, onCheckedChange = { vm.setRestTimerEnabled(it) })
-                }
-            }
-        }
-        if (exchangeOnly) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Локальный профиль", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                    Text(
-                        state.activeProfile?.displayNameForUi() ?: "Мой дневник",
-                        color = LocalPalette.current.text,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        "ID профиля · ${state.activeProfile?.publicId.orEmpty()}",
-                        color = LocalPalette.current.secondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.testTag("profile-public-id"),
-                    )
-                    Text(
-                        "Этот ID помогает тренеру узнать автора отчёта. Это идентификатор обмена, а не пароль.",
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.settings.userRole == UserRole.TRAINER,
-                            onClick = { vm.setUserRole(UserRole.TRAINER) },
-                            label = { Text("Тренер") },
-                        )
-                        FilterChip(
-                            selected = state.settings.userRole == UserRole.SELF_DIRECTED,
-                            onClick = { vm.setUserRole(UserRole.SELF_DIRECTED) },
-                            label = { Text("Самостоятельный") },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            val identity = state.activeProfile?.publicId.orEmpty()
-                            val sendId = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "ID профиля RepTrack")
-                                putExtra(Intent.EXTRA_TEXT, "Мой ID RepTrack: $identity")
-                            }
-                            context.startActivity(Intent.createChooser(sendId, "Передать ID тренеру"))
-                        }, enabled = !state.activeProfile?.publicId.isNullOrBlank(), modifier = Modifier.weight(1f)) {
-                            Text(if (state.settings.userRole == UserRole.TRAINER) "Передать подопечному" else "Передать ID тренеру")
-                        }
-                        TextButton(onClick = openProfiles, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Профили") }
-                    }
-                }
-            }
-        }
-        if (exchangeOnly) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
-                            showExchange = !showExchange
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text("Обмен и связи", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                            Text(
-                                "Вторичные операции с данными",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Text(if (showExchange) "Скрыть" else "Открыть", color = LocalPalette.current.secondary)
-                    }
-                    if (showExchange) {
-                        Text("Защищённый обмен", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Устройства связываются через файл приглашения. Перед подтверждением сравните отпечаток по независимому каналу.",
-                            color = LocalPalette.current.muted,
-                        )
-                        Text(
-                            "Для пересылки через бота откройте его личный чат на обоих устройствах и отправьте туда файл регистрации каждой доверенной связи.",
-                            color = LocalPalette.current.muted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        if (state.activeProfile?.kind == ProfileKind.TRAINEE) {
-                            Button(onClick = {
-                                vm.createPairingInvitation(state.activeProfileId) { bytes ->
-                                    shareOutput(
-                                        bytes,
-                                        "RepTrack-${System.currentTimeMillis()}.rptinvite",
-                                        "application/vnd.reptrack.invite",
-                                    )
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Создать приглашение для подопечного") }
-                        }
-                        OutlinedButton(onClick = {
-                            openExchange.launch(
-                                arrayOf(
-                                    "application/vnd.reptrack.invite",
-                                    "application/vnd.reptrack.result",
-                                    "application/vnd.reptrack.program",
-                                    "application/octet-stream",
-                                    "*/*",
-                                ),
-                            )
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Открыть файл обмена") }
-
-                        val links = state.trustedLinks.filter { it.localProfileId == state.activeProfileId }
-                        if (links.isEmpty()) Text("Для выбранного профиля доверенных связей пока нет.", color = LocalPalette.current.muted)
-                        links.forEach { link ->
-                            HorizontalDivider()
-                            Text("Связь · ${link.fingerprint}", color = LocalPalette.current.secondary, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Устройство ${link.remoteDeviceId.take(
-                                    8,
-                                )} · ID маршрута ${link.id.take(8)} · создана ${date(link.createdAt)}",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            OutlinedButton(onClick = {
-                                vm.createTelegramRouteFile(link.id) { bytes ->
-                                    shareOutput(bytes, "RepTrack-${link.id.take(8)}.rptrelay", "application/vnd.reptrack.telegram-route")
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Подключить эту связь к Telegram-боту") }
-                            if (state.activeProfile?.kind == ProfileKind.PERSONAL) {
-                                OutlinedButton(onClick = {
-                                    selectedResultsLink = link
-                                    selectedSessions = emptySet()
-                                }, enabled = state.history.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-                                    Text("Выбрать тренировки и отправить отчёт")
-                                }
-                            }
-                            if (state.activeProfile?.kind == ProfileKind.TRAINEE) {
-                                OutlinedButton(
-                                    onClick = { selectedProgramLink = link },
-                                    enabled = state.allPlans.any {
-                                        it.ownerId ==
-                                            link.localProfileId
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Отправить программу подопечному") }
-                            }
-                            TextButton(onClick = { revokeTarget = link }) { Text("Отозвать связь") }
-                        }
-
-                        state.pendingPairings.filter { it.localProfileId == state.activeProfileId }.forEach { pending ->
-                            HorizontalDivider()
-                            Text(
-                                if (pending.fingerprint ==
-                                    null
-                                ) {
-                                    "Приглашение отправлено · ждём ответ"
-                                } else {
-                                    "Сверь отпечаток и подтверди связь"
-                                },
-                                color = LocalPalette.current.text,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            pending.fingerprint?.let {
-                                Text(it, color = LocalPalette.current.secondary, style = MaterialTheme.typography.titleMedium)
-                            }
-                            Text(
-                                "Код ${pending.inviteId.take(8)} · действует до ${date(pending.expiresAt)}",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            if (pending.fingerprint !=
-                                null
-                            ) {
-                                Button(onClick = {
-                                    vm.confirmPairing(pending.inviteId) { error -> status = error ?: "Связь подтверждена." }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Отпечаток проверен · связать") }
-                            }
-                        }
-                        if (status.isNotBlank()) Text(status, color = LocalPalette.current.secondary)
-                        exchangeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                }
-            }
-        }
-        if (exchangeOnly) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Снимки тренировок", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Подключённые снимки хранятся отдельно и не заменяют дневник. Выбери период или одну завершённую тренировку.",
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            showSnapshotSessions = true
-                        },
-                        enabled = state.history.any {
-                            it.status == SessionStatus.COMPLETED
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Создать снимок тренировки") }
-                    OutlinedButton(
-                        onClick = {
-                            showSnapshotRange = true
-                        },
-                        enabled = state.history.any {
-                            it.status == SessionStatus.COMPLETED
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Создать снимок периода") }
-                    OutlinedButton(onClick = {
-                        openSnapshot.launch(
-                            arrayOf("application/vnd.reptrack.snapshot", "application/json", "application/octet-stream", "*/*"),
-                        )
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Подключить снимок из файла") }
-                    if (connectedSnapshots.isEmpty()) Text("Подключённых снимков пока нет.", color = LocalPalette.current.muted)
-                    connectedSnapshots.forEach { snapshot ->
-                        val scopeLabel = when (val snapshotScope = snapshot.scope) {
-                            is TrainingSnapshotScope.SingleSession -> "Одна тренировка"
-                            is TrainingSnapshotScope.DateRange -> "${snapshotScope.startDate} — ${snapshotScope.endDateInclusive}"
-                        }
-                        Card(
-                            onClick = { selectedSnapshot = snapshot },
-                            colors = CardDefaults.cardColors(containerColor = LocalPalette.current.background),
-                            modifier = Modifier.fillMaxWidth().testTag("connected-snapshot-${snapshot.id}"),
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(scopeLabel, color = LocalPalette.current.text, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "${snapshot.sessions.size} тренировок · ${date(snapshot.createdAt)} · ID ${snapshot.id.take(8)}",
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (exchangeOnly) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Файлы и резервные копии", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Дневник хранится на этом устройстве и работает без сети. Восстановление полной копии заменяет текущие данные после отдельного подтверждения.",
-                        color = LocalPalette.current.muted,
-                    )
-                    Button(onClick = {
-                        showCreateBackup = true
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить зашифрованную копию") }
-                    OutlinedButton(onClick = {
-                        openBackup.launch(arrayOf("application/vnd.reptrack.backup", "application/octet-stream", "*/*"))
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Восстановить полную копию") }
-                    OutlinedButton(onClick = {
-                        savePlans.launch("RepTrack-планы.rptplan")
-                    }, enabled = state.plans.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Экспортировать все планы") }
-                    OutlinedButton(onClick = {
-                        openPlans.launch(arrayOf("application/json", "text/plain", "*/*"))
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Импортировать планы") }
-                    if (status.isNotBlank()) Text(status, color = LocalPalette.current.secondary)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-
-    if (showSnapshotSessions) {
-        AlertDialog(
-            onDismissRequest = {
-                showSnapshotSessions = false
-                selectedSnapshotSessionId = null
-            },
-            title = { Text("Снимок тренировки") },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "Выбери одну завершённую тренировку. Снимок будет отдельным файлом и не изменит дневник.",
-                        color = LocalPalette.current.muted,
-                    )
-                    state.history.filter { it.status == SessionStatus.COMPLETED && it.endedAt != null }.forEach { session ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { selectedSnapshotSessionId = session.id }.padding(vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = selectedSnapshotSessionId == session.id, onClick = {
-                                selectedSnapshotSessionId = session.id
-                            })
-                            Column {
-                                Text(session.planName, color = LocalPalette.current.text)
-                                Text(
-                                    "${date(session.endedAt ?: session.startedAt)} · ${session.completedSets} рабочих подходов",
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = selectedSnapshotSessionId != null,
-                    onClick = {
-                        val session = state.history.firstOrNull {
-                            it.id == selectedSnapshotSessionId && it.status == SessionStatus.COMPLETED
-                        }
-                        if (session !=
-                            null
-                        ) {
-                            saveAndShareSnapshot(
-                                TrainingSnapshot(
-                                    newTrainingSnapshotId(),
-                                    System.currentTimeMillis(),
-                                    TrainingSnapshotScope.SingleSession(session.id),
-                                    listOf(session),
-                                ),
-                            )
-                        }
-                        showSnapshotSessions = false
-                        selectedSnapshotSessionId = null
-                    },
-                ) { Text("Создать снимок") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showSnapshotSessions = false
-                    selectedSnapshotSessionId = null
-                }) { Text("Назад") }
-            },
-        )
-    }
-
-    if (showSnapshotRange) {
-        AlertDialog(
-            onDismissRequest = { showSnapshotRange = false },
-            title = { Text("Снимок периода") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Даты вводятся в формате ГГГГ-ММ-ДД. В снимок войдут только завершённые тренировки активного профиля.",
-                        color = LocalPalette.current.muted,
-                    )
-                    OutlinedTextField(rangeStart, { rangeStart = it }, label = { Text("С даты") }, singleLine = true)
-                    OutlinedTextField(rangeEnd, { rangeEnd = it }, label = { Text("По дату включительно") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val start = runCatching { java.time.LocalDate.parse(rangeStart.trim()) }.getOrNull()
-                    val end = runCatching { java.time.LocalDate.parse(rangeEnd.trim()) }.getOrNull()
-                    if (start == null || end == null || end.isBefore(start)) {
-                        exchangeError = "Укажи корректный диапазон дат в формате ГГГГ-ММ-ДД."
-                    } else {
-                        val sessions = state.history.filter { session ->
-                            session.status == SessionStatus.COMPLETED &&
-                                session.endedAt?.let { endedAt ->
-                                    val day = java.time.Instant.ofEpochMilli(endedAt).atZone(java.time.ZoneOffset.UTC).toLocalDate()
-                                    day >= start && day <= end
-                                } == true
-                        }
-                        if (sessions.isEmpty()) {
-                            exchangeError = "За этот период нет завершённых тренировок."
-                        } else {
-                            val snapshot =
-                                TrainingSnapshot(
-                                    newTrainingSnapshotId(),
-                                    System.currentTimeMillis(),
-                                    TrainingSnapshotScope.DateRange(start, end),
-                                    sessions,
-                                )
-                            saveAndShareSnapshot(snapshot)
-                            showSnapshotRange = false
-                        }
-                    }
-                }) { Text("Создать снимок") }
-            },
-            dismissButton = { TextButton(onClick = { showSnapshotRange = false }) { Text("Назад") } },
-        )
-    }
-
-    selectedSnapshot?.let { snapshot ->
-        val snapshotScope = when (val value = snapshot.scope) {
-            is TrainingSnapshotScope.SingleSession -> "Одна тренировка"
-            is TrainingSnapshotScope.DateRange -> "${value.startDate} — ${value.endDateInclusive}"
-        }
-        AlertDialog(
-            onDismissRequest = { selectedSnapshot = null },
-            title = { Text("Подключённый снимок") },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(snapshotScope, color = LocalPalette.current.secondary, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "${snapshot.sessions.size} тренировок · создан ${date(snapshot.createdAt)} · ID ${snapshot.id}",
-                        color = LocalPalette.current.muted,
-                    )
-                    snapshot.sessions.forEach { session ->
-                        Text(
-                            "${date(session.endedAt ?: session.startedAt)} · ${session.planName} · ${session.completedSets} подходов",
-                            color = LocalPalette.current.text,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Text(
-                        "Снимок открыт только для просмотра и не включён в основной дневник.",
-                        color = LocalPalette.current.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    runCatching {
-                        encodeTrainingSnapshot(snapshot)
-                    }.onSuccess { shareOutput(it, "RepTrack-${snapshot.id}.rptsnapshot", "application/vnd.reptrack.snapshot") }
-                        .onFailure { exchangeError = it.message ?: "Не удалось подготовить снимок" }
-                    selectedSnapshot = null
-                }) { Text("Передать снимок") }
-            },
-            dismissButton = { TextButton(onClick = { selectedSnapshot = null }) { Text("Закрыть") } },
-        )
-    }
-
-    if (showCreateBackup) {
-        AlertDialog(
-            onDismissRequest = {
-                showCreateBackup = false
-                newPassword = ""
-                confirmPassword = ""
-            },
-            title = { Text("Пароль резервной копии") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Пароль не сохраняется в файле. Запомни его: восстановить копию без него нельзя.",
-                        color = LocalPalette.current.muted,
-                    )
-                    OutlinedTextField(newPassword, {
-                        newPassword = it
-                    }, label = {
-                        Text("Пароль, минимум 8 символов")
-                    }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                    OutlinedTextField(confirmPassword, {
-                        confirmPassword = it
-                    }, label = { Text("Повторить пароль") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingPassword = newPassword
-                    showCreateBackup = false
-                    saveBackup.launch("RepTrack-${System.currentTimeMillis()}.rptbackup")
-                    newPassword =
-                        ""
-                    confirmPassword = ""
-                }, enabled = newPassword.length >= 8 && newPassword == confirmPassword) { Text("Продолжить") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showCreateBackup = false
-                    newPassword = ""
-                    confirmPassword = ""
-                }) { Text("Назад") }
-            },
-        )
-    }
-
-    selectedResultsLink?.let { link ->
-        AlertDialog(
-            onDismissRequest = {
-                selectedResultsLink = null
-                selectedSessions = emptySet()
-            },
-            title = { Text("Выбери тренировки") },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("В отчёт попадут только отмеченные завершённые тренировки.", color = LocalPalette.current.muted)
-                    state.history.forEach { session ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = session.id in selectedSessions, onCheckedChange = { checked ->
-                                selectedSessions =
-                                    if (checked) selectedSessions + session.id else selectedSessions - session.id
-                            })
-                            Column {
-                                Text(session.planName, color = LocalPalette.current.text)
-                                Text(
-                                    "${date(session.endedAt ?: session.startedAt)} · ${session.completedSets} рабочих подходов",
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.createResultPackage(link.id, selectedSessions) { bytes ->
-                        shareOutput(bytes, "RepTrack-${System.currentTimeMillis()}.rptresult", "application/vnd.reptrack.result")
-                    }
-                    selectedResultsLink = null
-                    selectedSessions = emptySet()
-                }, enabled = selectedSessions.isNotEmpty()) { Text("Создать отчёт") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    selectedResultsLink = null
-                    selectedSessions = emptySet()
-                }) { Text("Назад") }
-            },
-        )
-    }
-
-    selectedProgramLink?.let { link ->
-        AlertDialog(
-            onDismissRequest = { selectedProgramLink = null },
-            title = { Text("Выбери программу") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        "Получатель увидит версию и изменения и сможет принять или отклонить обновление.",
-                        color = LocalPalette.current.muted,
-                    )
-                    state.allPlans.filter { it.ownerId == link.localProfileId }.forEach { plan ->
-                        OutlinedButton(onClick = {
-                            vm.createProgramPackage(link.id, plan.id) { bytes ->
-                                shareOutput(bytes, "RepTrack-${System.currentTimeMillis()}.rptprogram", "application/vnd.reptrack.program")
-                            }
-                            selectedProgramLink = null
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                "${plan.name} · v${plan.version} · ${if (plan.id in state.assignments.map {
-                                        it.assignedPlanId
-                                    }
-                                ) {
-                                    "индивидуальная копия"
-                                } else {
-                                    "личный план тренера"
-                                }}",
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { selectedProgramLink = null }) { Text("Назад") } },
-        )
-    }
-
-    exchangePreview?.let { preview ->
-        val bytes = exchangeFile
-        AlertDialog(
-            onDismissRequest = {
-                exchangePreview = null
-                exchangeFile = null
-            },
-            title = { Text(if (preview.type == "result") "Импорт отчёта" else "Обновление программы") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(preview.title, color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                    Text(preview.summary, color = LocalPalette.current.muted)
-                    if (preview.type == "result") {
-                        HorizontalDivider()
-                        Text(
-                            "Отправитель: ${preview.senderName ?: "данные автора отсутствуют в старом формате"}",
-                            color = LocalPalette.current.text,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        preview.senderRole?.let { role ->
-                            Text(
-                                "Роль: ${if (role == UserRole.TRAINER) "Тренер" else "Самостоятельный"}",
-                                color = LocalPalette.current.muted,
-                            )
-                        }
-                        preview.senderPublicId?.let { id ->
-                            Text(
-                                "ID подопечного: $id",
-                                color = LocalPalette.current.secondary,
-                                modifier = Modifier.testTag("exchange-sender-id"),
-                            )
-                        }
-                    }
-                    preview.changes.forEach { Text("• $it", color = LocalPalette.current.text) }
-                    preview.currentPlanName?.let { Text("Текущая локальная программа: $it", color = LocalPalette.current.muted) }
-                    if (preview.hasLocalEdits) {
-                        Text(
-                            "Эта программа менялась локально после предыдущего принятия. Принятие заменит её актуальное содержимое.",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (preview.alreadyImported) Text("Этот пакет уже обработан.", color = MaterialTheme.colorScheme.error)
-                    if (preview.type ==
-                        "result"
-                    ) {
-                        Text(
-                            "Дубликаты ранее импортированных тренировок будут пропущены.",
-                            color = LocalPalette.current.muted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (bytes != null) {
-                        vm.acceptExchange(bytes) { result, error ->
-                            status =
-                                error
-                                    ?: if (preview.type ==
-                                        "result"
-                                    ) {
-                                        "Импортировано ${result?.importedSessions ?: 0} новых тренировок."
-                                    } else if (result?.deferred ==
-                                        true
-                                    ) {
-                                        "Обновление принято и будет применено после завершения тренировки."
-                                    } else {
-                                        "Программа принята и добавлена в планы."
-                                    }
-                        }
-                    }
-                    exchangePreview = null
-                    exchangeFile = null
-                }, enabled = bytes != null && !preview.alreadyImported) {
-                    Text(
-                        if (preview.type ==
-                            "result"
-                        ) {
-                            "Импортировать"
-                        } else {
-                            "Принять"
-                        },
-                    )
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (preview.type == "program" && !preview.alreadyImported && bytes != null) {
-                        TextButton(onClick = {
-                            vm.rejectExchange(bytes) { error -> status = error ?: "Обновление программы отклонено." }
-                            exchangePreview = null
-                            exchangeFile = null
-                        }) { Text("Отклонить") }
-                    }
-                    TextButton(onClick = {
-                        exchangePreview = null
-                        exchangeFile = null
-                    }) { Text("Закрыть") }
-                }
-            },
-        )
-    }
-
-    revokeTarget?.let { link ->
-        AlertDialog(
-            onDismissRequest = { revokeTarget = null },
-            title = { Text("Отозвать связь?") },
-            text = {
-                Text(
-                    "Связь будет отозвана на этом устройстве. Если для неё включён Telegram-маршрут, " +
-                        "отдельно отправь боту /disconnect ${link.id.take(8)}. Уже переданные данные останутся у получателя.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.revokeLink(link.id) { error -> status = error ?: "Связь отозвана на этом устройстве." }
-                    revokeTarget =
-                        null
-                }) { Text("Отозвать") }
-            },
-            dismissButton = { TextButton(onClick = { revokeTarget = null }) { Text("Назад") } },
-        )
-    }
-
-    if (askRestorePassword) {
-        AlertDialog(
-            onDismissRequest = {
-                askRestorePassword = false
-                restorePassword = ""
-                encryptedBackup = null
-            },
-            title = { Text("Восстановление копии") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Введите пароль, заданный при создании копии.", color = LocalPalette.current.muted)
-                    OutlinedTextField(restorePassword, {
-                        restorePassword = it
-                    }, label = { Text("Пароль") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    askRestorePassword = false
-                    confirmRestore = true
-                }, enabled = restorePassword.isNotEmpty()) { Text("Далее") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    askRestorePassword = false
-                    restorePassword = ""
-                    encryptedBackup = null
-                }) { Text("Назад") }
-            },
-        )
-    }
-
-    if (confirmRestore) {
-        AlertDialog(
-            onDismissRequest = {
-                confirmRestore = false
-                restorePassword = ""
-                encryptedBackup = null
-            },
-            title = { Text("Заменить текущие данные?") },
-            text = {
-                Text(
-                    "Планы, тренировки и настройки на этом устройстве будут заменены данными из копии. Связи с устройствами сбросятся — их нужно будет подтвердить повторно.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val bytes = encryptedBackup
-                    if (bytes !=
-                        null
-                    ) {
-                        vm.restoreEncryptedBackup(bytes, restorePassword) { error -> status = error ?: "Резервная копия восстановлена." }
-                    }
-                    confirmRestore = false
-                    restorePassword = ""
-                    encryptedBackup = null
-                }) { Text("Восстановить") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    confirmRestore = false
-                    restorePassword = ""
-                    encryptedBackup = null
-                }) { Text("Отмена") }
-            },
-        )
-    }
-}
-
-private fun java.io.InputStream.readLimited(limit: Int): ByteArray {
+internal fun java.io.InputStream.readLimited(limit: Int): ByteArray {
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     var total = 0
@@ -4015,25 +2567,6 @@ private fun java.io.InputStream.readLimited(limit: Int): ByteArray {
     return output.toByteArray()
 }
 
-private fun writeExchangeFile(context: android.content.Context, bytes: ByteArray, filename: String, maxBytes: Int = maxExchangeBytes): Uri {
-    require(bytes.size <= maxBytes) { "Файл слишком большой" }
-    val folder = File(context.cacheDir, "exchange").apply { mkdirs() }
-    val safeName = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
-    val file = File(folder, safeName)
-    file.outputStream().use { it.write(bytes) }
-    return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-}
-
-private fun shareExchangeUri(context: android.content.Context, uri: Uri, mime: String) {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = mime
-        putExtra(Intent.EXTRA_STREAM, uri)
-        clipData = ClipData.newUri(context.contentResolver, "RepTrack exchange", uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(send, "Передать файл RepTrack"))
-}
-
 @Composable
 private fun HistoryScreen(
     history: List<TrainingSession>,
@@ -4043,9 +2576,12 @@ private fun HistoryScreen(
     modifier: Modifier,
     canSend: Boolean,
     resend: (String) -> Unit,
+    deleteEntry: (String) -> Unit,
+    clearHistory: () -> Unit,
     openExercise: (String) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     var period by rememberSaveable { mutableStateOf("Всё время") }
     val periodDays = when (period) {
         "7 дней" -> 7
@@ -4053,40 +2589,29 @@ private fun HistoryScreen(
         else -> null
     }
     val since = periodDays?.let { System.currentTimeMillis() - it * 86_400_000L }
-    val filtered = history.filter { session ->
-        val dateValue = session.endedAt ?: session.startedAt
-        (since == null || dateValue >= since) &&
-            (
-                query.isBlank() ||
-                    session.planName.contains(query.trim(), true) ||
-                    session.exercises.any { it.name.contains(query.trim(), true) }
-                )
-    }
+    val filtered = history.filter { since == null || (it.endedAt ?: it.startedAt) >= since }
     ScreenColumn(modifier) {
         ScreenTitle("История", "Завершённые тренировки")
+        if (history.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("Очистить историю") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("7 дней", "Месяц", "Всё время").forEach { value ->
                 FilterChip(selected = period == value, onClick = { period = value }, label = { Text(value) })
             }
         }
-        OutlinedTextField(query, {
-            query = it
-        }, Modifier.fillMaxWidth(), label = { Text("Поиск тренировок и упражнений") }, singleLine = true)
         if (history.isEmpty()) Text("История появится после завершения тренировки.", color = LocalPalette.current.muted)
         targetId?.let { id ->
             history.firstOrNull { it.id == id }?.let { session ->
                 Text("Тренировка из графика", color = LocalPalette.current.secondary, fontWeight = FontWeight.Bold)
-                SessionHistoryCard(session, unit, canSend, { resend(session.id) }, openExercise)
+                SessionHistoryCard(session, unit, canSend, { resend(session.id) }, { deleteId = session.id }, openExercise)
                 TextButton(onClick = clearTarget, modifier = Modifier.heightIn(min = 48.dp)) { Text("Показать всю историю") }
             }
         }
         val visibleHistory = filtered.filter { it.id != targetId }
         if (history.isNotEmpty() && visibleHistory.isEmpty() && !(targetId != null && filtered.any { it.id == targetId })) {
-            Text("По выбранному периоду и запросу тренировок нет.", color = LocalPalette.current.muted)
+            Text("За выбранный период тренировок нет.", color = LocalPalette.current.muted)
             TextButton(onClick = {
-                query = ""
                 period = "Всё время"
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Сбросить поиск и период") }
+            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Сбросить период") }
         }
         visibleHistory.groupBy { session ->
             SimpleDateFormat("LLLL yyyy", Locale.forLanguageTag("ru")).format(
@@ -4096,9 +2621,23 @@ private fun HistoryScreen(
             ).replaceFirstChar { it.titlecase(Locale.forLanguageTag("ru")) }
         }.forEach { (month, sessions) ->
             Text(month, color = LocalPalette.current.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            sessions.forEach { session -> SessionHistoryCard(session, unit, canSend, { resend(session.id) }, openExercise) }
+            sessions.forEach { session -> SessionHistoryCard(session, unit, canSend, { resend(session.id) }, { deleteId = session.id }, openExercise) }
         }
     }
+    if (confirmClear || deleteId != null) AlertDialog(
+        onDismissRequest = { confirmClear = false; deleteId = null },
+        title = { Text(if (confirmClear) "Очистить историю?" else "Удалить тренировку?") },
+        text = { Text(if (confirmClear) "Все записи тренировок текущего профиля будут удалены." else "Запись тренировки будет удалена из истории.") },
+        confirmButton = {
+            TextButton(onClick = {
+                if (confirmClear) clearHistory() else deleteId?.let(deleteEntry)
+                if (confirmClear || deleteId == targetId) clearTarget()
+                confirmClear = false
+                deleteId = null
+            }) { Text("Удалить") }
+        },
+        dismissButton = { TextButton(onClick = { confirmClear = false; deleteId = null }) { Text("Отмена") } },
+    )
 }
 
 @Composable
@@ -4107,9 +2646,11 @@ private fun SessionHistoryCard(
     unit: WeightUnit,
     canSend: Boolean = false,
     resend: () -> Unit = {},
+    delete: () -> Unit = {},
     openExercise: (String) -> Unit = {},
 ) {
     var expanded by rememberSaveable(session.id) { mutableStateOf(false) }
+    BackHandler(enabled = expanded) { expanded = false }
     Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -4128,59 +2669,52 @@ private fun SessionHistoryCard(
                     )
                 }
                 Text(
-                    session.maxWeightKg?.let {
-                        formatWeight(it, unit)
-                    } ?: "—",
+                    formatWeight(session.exercises.sumOf { it.workingVolumeKg() }, unit),
                     color = LocalPalette.current.secondary,
                     fontWeight = FontWeight.Bold,
                 )
             }
             if (expanded) {
-                val duration = if (session.comment.contains(
-                        "время и длительность неизвестны",
-                    )
-                ) {
-                    "длительность не указана"
-                } else {
-                    "${((session.endedAt ?: session.startedAt) - session.startedAt).coerceAtLeast(
-                        0,
-                    ) / 60000L} мин"
-                }
+                val duration = workoutDurationMinutes(session)?.let { "$it мин" } ?: "длительность не указана"
                 Text(
                     "$duration · ${session.exercises.size} упражнений",
                     color = LocalPalette.current.muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
+                session.completionPercent()?.let { percent ->
+                    Text("Выполнено $percent% рабочих подходов", color = LocalPalette.current.secondary)
+                }
                 if (session.comment.isNotBlank()) Text(session.comment, color = LocalPalette.current.secondary)
+                TextButton(onClick = delete) { Text("Удалить тренировку") }
                 if (canSend) {
                     OutlinedButton(onClick = resend, modifier = Modifier.fillMaxWidth()) {
-                        Text("Повторно подготовить PDF и пакет")
+                        Text("Отправить тренировку через Telegram")
                     }
                 }
                 session.exercises.forEach { exercise ->
-                    val sets = exercise.sets.filter { it.done || it.skipped }.joinToString(" · ") {
-                        when {
-                            it.skipped -> "пропуск"
-                            else -> "${if (it.kind == SetKind.WARMUP) "разминка " else ""}${displayWeight(it.weight, unit).ifBlank {
-                                "—"
-                            }}×${it.reps.ifBlank { "—" }}"
-                        }
+                    val volume = exercise.workingVolumeKg()
+                    val groups = targetMuscleGroupsForExercises(listOf(exercise.name)).joinToString(" · ") { it.compactLabel }
+                    Column(
+                        Modifier.fillMaxWidth().clickable { openExercise(exercise.name) }.padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(exercise.name, color = LocalPalette.current.text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            listOfNotNull(groups.ifBlank { null }, if (volume > 0) formatWeight(volume, unit) else null)
+                                .joinToString(" · ").ifBlank { "Без учтённого веса" },
+                            color = LocalPalette.current.muted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
-                    Text(
-                        "${exercise.name}: ${sets.ifBlank {
-                            "нет выполненных подходов"
-                        }}",
-                        Modifier.clickable {
-                            openExercise(exercise.name)
-                        }.padding(vertical = 3.dp),
-                        color = LocalPalette.current.text,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                 }
             }
         }
     }
 }
+
+private fun workoutDurationMinutes(session: TrainingSession): Long? =
+    if (session.comment.contains("время и длительность неизвестны")) null
+    else session.endedAt?.let { (it - session.startedAt).coerceAtLeast(0) / 60000L }
 
 private fun russianCount(count: Int, one: String, few: String, many: String): String {
     val remainder100 = count % 100
@@ -4193,7 +2727,7 @@ private fun russianCount(count: Int, one: String, few: String, many: String): St
     return "$count $form"
 }
 
-private fun date(epoch: Long): String = SimpleDateFormat("d MMM yyyy", Locale.forLanguageTag("ru")).format(Date(epoch))
+internal fun date(epoch: Long): String = SimpleDateFormat("d MMM yyyy", Locale.forLanguageTag("ru")).format(Date(epoch))
 private fun kg(value: Double): String = if (value % 1.0 ==
     0.0
 ) {

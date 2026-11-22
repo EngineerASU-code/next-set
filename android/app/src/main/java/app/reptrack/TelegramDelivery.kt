@@ -5,6 +5,24 @@ import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.zip.GZIPOutputStream
 
+internal fun encodeDirectTelegramDelivery(session: TrainingSession, routeId: String, reportPdf: ByteArray, archive: ByteArray): ByteArray {
+    require(session.status == SessionStatus.COMPLETED && session.endedAt != null) { "Некорректный отчёт для Telegram" }
+    require(reportPdf.size in 1..(4 * 1024 * 1024) && reportPdf.copyOfRange(0, minOf(4, reportPdf.size)).toString(Charsets.US_ASCII) == "%PDF") { "PDF-отчёт повреждён" }
+    require(archive.isNotEmpty() && archive.size <= maxExchangePayloadBytes) { "Архив тренировки повреждён" }
+    val plain = JSONObject()
+        .put("format", "reptrack-direct-delivery")
+        .put("version", 1)
+        .put("id", session.id)
+        .put("routeId", routeId)
+        .put("pdf", Base64.getEncoder().encodeToString(reportPdf))
+        .put("archive", Base64.getEncoder().encodeToString(archive))
+        .toString().toByteArray(Charsets.UTF_8)
+    return try {
+        ByteArrayOutputStream().also { output -> GZIPOutputStream(output).use { it.write(plain) } }
+            .toByteArray().also { require(it.size in 1..maxTelegramDeliveryBytes) { "Файл для Telegram слишком большой" } }
+    } finally { plain.fill(0) }
+}
+
 internal const val maxTelegramDeliveryBytes = 16 * 1024 * 1024
 
 internal fun encodeTelegramDelivery(

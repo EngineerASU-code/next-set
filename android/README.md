@@ -72,9 +72,9 @@ $env:ANDROID_HOME = '<путь к Android SDK>'
 .\gradlew.bat :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.reptrack.DiaryRepositoryInstrumentedTest
 ```
 
-В debug APK открой верхнюю кнопку профиля и нажми «Создать / открыть тестовый профиль». Создаётся отдельный профиль подопечного с синтетическим циклом Push / Ноги / Pull / Up и тестовыми тренировками. Повторное открытие не дублирует записи; личная история не меняется. Рядом доступна загрузка двух синтетических demo-отчётов для проверки импорта. В release-сборке эти кнопки отсутствуют.
+В разделе **План → Выбрать готовую тренировку** доступны десять редактируемых пресетов. Каждый добавляется отдельно. Их структура основана на рекомендациях ACSM, начальной тренировке ACE и схеме A/B Stronglifts. [ACSM](https://acsm.org/resistance-training-guidelines-update-2026/) · [ACE](https://www.acefitness.org/resources/pros/expert-articles/5047/strength-training-workout-for-beginners/) · [Stronglifts](https://stronglifts.com/stronglifts-5x5/workout-program/)
 
-Для повторного создания того же набора на тестовом эмуляторе:
+Синтетические профили доступны инструментальным тестам. Чтобы создать тестовый набор на эмуляторе:
 
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.reptrack.ManualPreviewSeedTest

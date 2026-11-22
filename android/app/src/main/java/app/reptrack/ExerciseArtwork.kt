@@ -83,7 +83,7 @@ internal fun ExerciseArtwork(entry: ExerciseCatalogEntry, modifier: Modifier = M
         Image(
             bitmap = bitmap,
             contentDescription = "Фотореалистичная иллюстрация упражнения «${entry.name}»; ознакомительный материал",
-            contentScale = if (entry.artKey.startsWith("sprite:")) ContentScale.Fit else ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = modifier.clip(RoundedCornerShape(12.dp)).semantics {
                 contentDescription = "Фотореалистичная иллюстрация упражнения «${entry.name}»; ознакомительный материал"
             },

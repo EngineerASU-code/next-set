@@ -36,6 +36,7 @@ class ThemeVisualAcceptanceTest {
         var demoProfileId: String? = null
         try {
             repository.createDemoProfile()
+            approveTodayForAcceptance(context, repository.load())
             demoProfileId = repository.load().activeProfileId
             repository.setRestTimerEnabled(true)
 

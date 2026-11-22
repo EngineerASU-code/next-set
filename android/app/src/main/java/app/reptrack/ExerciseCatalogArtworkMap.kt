@@ -106,6 +106,7 @@ internal val exerciseCatalogArtworkById: Map<String, String> = mapOf(
     "calves-stair-raise" to "sprite:06:13",
     "calves-seated-dumbbell" to "sprite:06:14",
     "calves-isometric-hold" to "sprite:06:15",
+    "glutes-conventional-deadlift" to "exercise_conventional_deadlift",
     "glutes-sumo-deadlift" to "sprite:07:00",
     "glutes-kettlebell-swing" to "sprite:07:01",
     "glutes-frog-pump" to "sprite:07:02",

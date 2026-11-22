@@ -51,7 +51,7 @@ class DiaryRepositoryInstrumentedTest {
         val helper = DiaryDb(context, name)
         try {
             val db = helper.writableDatabase
-            assertEquals(8, db.version)
+            assertEquals(9, db.version)
             assertEquals(
                 1,
                 db.rawQuery("SELECT COUNT(*) FROM plans WHERE id='plan-v1'", null).use {
@@ -112,7 +112,7 @@ class DiaryRepositoryInstrumentedTest {
         val helper = DiaryDb(context, name)
         try {
             val db = helper.writableDatabase
-            assertEquals(8, db.version)
+            assertEquals(9, db.version)
             assertEquals(
                 0,
                 db.rawQuery("SELECT COUNT(*) FROM pairing_pending", null).use {
@@ -126,6 +126,79 @@ class DiaryRepositoryInstrumentedTest {
             assertTrue(hasWrappedKey)
         } finally {
             helper.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun workoutArchiveMergesOnlyNewerCompletedSessionsWithoutChangingPlans() {
+        val name = "workouts-" + UUID.randomUUID() + ".db"
+        val repository = DiaryRepository(context, name)
+        try {
+            repository.createPlan("Local plan")
+            val plan = repository.load().plans.single()
+            repository.addExercise(plan.id, "Жим лёжа")
+            val id = repository.start(plan.id)
+            repository.finish(id)
+            val original = repository.load().history.single()
+            val oldArchive = repository.exportWorkoutArchive(id)
+            val newer = original.copy(endedAt = requireNotNull(original.endedAt) + 1000, comment = "newer")
+            val additional = original.copy(id = UUID.randomUUID().toString())
+            assertEquals(2, repository.restoreWorkoutArchive(encodeResultExport(listOf(newer, additional))))
+            assertEquals(0, repository.restoreWorkoutArchive(oldArchive))
+            assertEquals(0, repository.restoreWorkoutArchive(encodeResultExport(listOf(newer.copy(comment = "same time")))))
+            val restored = repository.load()
+            assertEquals(2, restored.history.size)
+            assertEquals("newer", restored.history.single { it.id == id }.comment)
+            assertEquals(plan.id, restored.history.single { it.id == id }.planId)
+            assertEquals(plan.id, restored.plans.single().id)
+        } finally {
+            repository.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun deletingAndClearingHistoryOnlyRemovesCompletedSessionsFromActiveProfile() {
+        val name = "history-delete-${UUID.randomUUID()}.db"
+        val repository = DiaryRepository(context, name)
+        try {
+            val personalProfileId = repository.load().activeProfileId
+            repository.createPlan("Personal plan")
+            val personalPlan = repository.load().plans.single()
+            repository.addExercise(personalPlan.id, "Bench press")
+            val deletedSessionId = repository.start(personalPlan.id)
+            repository.finish(deletedSessionId)
+            val remainingSessionId = repository.start(personalPlan.id)
+            repository.finish(remainingSessionId)
+
+            repository.createTraineeProfile("Other profile")
+            val otherProfileId = repository.load().activeProfileId
+            repository.createPlan("Other plan")
+            val otherPlan = repository.load().plans.single()
+            repository.addExercise(otherPlan.id, "Squat")
+            val otherSessionId = repository.start(otherPlan.id)
+            repository.finish(otherSessionId)
+
+            repository.setActiveProfile(personalProfileId)
+            assertEquals(1, repository.deleteHistoryEntry(deletedSessionId))
+            assertEquals(listOf(remainingSessionId), repository.load().history.map { it.id })
+
+            val activeSessionId = repository.start(personalPlan.id)
+            assertEquals(1, repository.clearHistory())
+            val clearedPersonal = repository.load()
+            assertTrue(clearedPersonal.history.isEmpty())
+            assertEquals(activeSessionId, clearedPersonal.activeSession?.id)
+            assertTrue(clearedPersonal.activeSession?.exercises?.singleOrNull()?.sets?.isNotEmpty() == true)
+            assertEquals(listOf(personalPlan.id), clearedPersonal.plans.map { it.id })
+
+            repository.setActiveProfile(otherProfileId)
+            val otherProfile = repository.load()
+            assertEquals(listOf(otherSessionId), otherProfile.history.map { it.id })
+            assertTrue(otherProfile.history.single().exercises.isNotEmpty())
+            assertEquals(listOf(otherPlan.id), otherProfile.plans.map { it.id })
+        } finally {
+            repository.close()
             context.deleteDatabase(name)
         }
     }

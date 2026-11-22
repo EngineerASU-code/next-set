@@ -45,23 +45,16 @@ class VisualAcceptanceTest {
         var scenario: ActivityScenario<MainActivity>? = null
         try {
             repository.createDemoProfile()
+            approveTodayForAcceptance(context, repository.load())
             repository.setTheme(DiaryTheme.PURPLE_PRO)
             repository.setRestTimerEnabled(true)
             scenario = ActivityScenario.launch(MainActivity::class.java)
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithTag("start-workout").fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText("Грудь · Плечи · Трицепс").assertIsDisplayed()
-            compose.onNodeWithText("Широчайшие").assertDoesNotExist()
-            compose.onNodeWithText("Квадрицепсы").assertDoesNotExist()
-            val allProgressBounds = compose.onNodeWithTag("home-progress-all").fetchSemanticsNode().boundsInRoot
-            val minButtonWidth = 48f * context.resources.displayMetrics.density
-            org.junit.Assert.assertTrue(
-                "Home progress action is too narrow for its label (${allProgressBounds.width} px; expected at least $minButtonWidth px)",
-                allProgressBounds.width >= minButtonWidth,
-            )
+            compose.onNodeWithTag("workout-calendar").assertExists()
             capture("C01-home")
-            compose.onNodeWithTag("home-progress-all").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Сводка").performScrollTo().assertIsDisplayed()
             capture("C01-home-bottom")
             listOf("gym", "plan", "progress", "history").forEach { route ->
                 compose.onNodeWithTag("nav-$route").performClick()
@@ -69,7 +62,8 @@ class VisualAcceptanceTest {
                 capture("root-$route")
                 if (route == "plan") {
                     capture("C09-plan")
-                    compose.onAllNodesWithContentDescription("Действия для упражнения", substring = true).onFirst().performClick()
+                    compose.onNodeWithTag("nav-gym").performClick()
+                    compose.onAllNodesWithContentDescription("Действия для упражнения", substring = true).onFirst().performScrollTo().performClick()
                     compose.onNodeWithText("Изменить").performClick()
                     compose.onNodeWithText("Подходов в плане").assertIsDisplayed()
                     capture("C09-plan-editor")
@@ -108,7 +102,7 @@ class VisualAcceptanceTest {
             capture("C14-settings-bottom")
             compose.onNodeWithTag("open-exchange").performClick()
             compose.onNodeWithTag("profile-public-id").assertIsDisplayed()
-            compose.onNodeWithText("Снимки тренировок").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Архив тренировок").performScrollTo().assertIsDisplayed()
             capture("C15-exchange")
             compose.onNodeWithTag("nav-home").performClick()
             org.junit.Assert.assertNull("Demo profile already has an active workout; leave it intact", repository.load().activeSession)
@@ -253,5 +247,16 @@ class VisualAcceptanceTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
                 .compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+    }
+}
+
+
+internal fun approveTodayForAcceptance(context: android.content.Context, snapshot: DiarySnapshot) {
+    val template = requireNotNull(snapshot.nextPlan)
+    val today = java.time.LocalDate.now()
+    val program = WorkoutProgram("acceptance", "Приёмка", mapOf(today to template.id), from = today, through = today)
+    WorkoutPrograms(context, snapshot.activeProfileId).apply {
+        save(program)
+        approve(program)
     }
 }

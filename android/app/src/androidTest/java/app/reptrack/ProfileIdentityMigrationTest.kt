@@ -28,7 +28,7 @@ class ProfileIdentityMigrationTest {
         val helper = DiaryDb(context, databaseName)
         try {
             val db = helper.writableDatabase
-            assertEquals(8, db.version)
+            assertEquals(9, db.version)
             val firstRead = db.rawQuery("SELECT id,name,public_id FROM profiles ORDER BY id", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) add(Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2)))

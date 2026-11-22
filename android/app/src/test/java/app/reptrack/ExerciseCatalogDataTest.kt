@@ -7,6 +7,27 @@ import org.junit.Test
 
 class ExerciseCatalogDataTest {
     @Test
+    fun readyWorkoutsHaveThreeDistinctCatalogBackedOptionsPerGroup() {
+        val allPrimaryGroups = mutableSetOf<ExerciseMuscleGroup>()
+        assertEquals(ExerciseMuscleGroup.entries.toSet() - ExerciseMuscleGroup.MIDDLE_BACK, workoutPresetsByGroup.keys)
+        workoutPresetsByGroup.forEach { (group, presets) ->
+            assertEquals(3, presets.size)
+            assertEquals(3, presets.map { preset -> preset.exercises.map { it.name }.toSet() }.distinct().size)
+            presets.forEach { preset ->
+                val entries = preset.exercises.map { exercise ->
+                    assertTrue(exercise.plannedSets > 0)
+                    assertTrue(requireNotNull(exercise.targetReps.toIntOrNull()) > 0)
+                    requireNotNull(exerciseCatalogEntryForName(exercise.name)).also { assertEquals(it.name, exercise.name) }
+                }
+                assertTrue(entries.any { group in it.primaryMuscles })
+                allPrimaryGroups.addAll(entries.flatMap { it.primaryMuscles })
+            }
+        }
+        assertEquals(ExerciseMuscleGroup.entries.toSet(), allPrimaryGroups)
+        assertEquals("glutes-conventional-deadlift", exerciseCatalogEntryForName("Становая тяга")?.id)
+    }
+
+    @Test
     fun catalogEntriesAreCompleteUniqueAndCoverAllMuscleGroups() {
         assertTrue(exerciseCatalog.size >= 120)
         assertEquals(exerciseCatalog.size, exerciseCatalog.map { it.id }.toSet().size)

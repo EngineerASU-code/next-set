@@ -38,6 +38,7 @@ class WorkoutImeAcceptanceTest {
         var scenario: ActivityScenario<MainActivity>? = null
         try {
             repository.createDemoProfile()
+            approveTodayForAcceptance(context, repository.load())
             repository.setTheme(DiaryTheme.PURPLE_PRO)
             assertTrue("The isolated demo profile already has an active workout", repository.load().activeSession == null)
 

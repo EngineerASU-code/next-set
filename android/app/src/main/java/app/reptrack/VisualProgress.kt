@@ -3,8 +3,7 @@ package app.reptrack
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -70,6 +69,12 @@ fun ProgressScreen(
         exercise?.let { calculateProgressSeries(state.history, it, from, metric = metric) }.orEmpty()
     }
     var selectedSession by rememberSaveable { mutableStateOf<String?>(null) }
+    val switchMetric: (Int) -> Unit = { step ->
+        ProgressMetric.entries.getOrNull(metric.ordinal + step)?.let {
+            metric = it
+            selectedSession = null
+        }
+    }
     val selected = points.firstOrNull { it.sessionId == selectedSession } ?: points.lastOrNull()
     val previousPoint = selected?.let { current -> points.lastOrNull { it.timestamp < current.timestamp } }
     val selectedSets = selected?.let { point ->
@@ -87,7 +92,6 @@ fun ProgressScreen(
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Прогресс", color = palette.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Динамика по упражнениям", color = palette.muted, style = MaterialTheme.typography.bodyLarge)
         }
 
         Card(
@@ -100,7 +104,6 @@ fun ProgressScreen(
                     if (exercise != null) ExerciseArtwork(exercise, Modifier.size(56.dp))
                     Column(Modifier.weight(1f)) {
                         Text(exercise ?: "Упражнение", color = palette.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                        Text(if (exercise != null) "История завершённых подходов" else "Нет записей с нагрузкой", color = palette.muted, style = MaterialTheme.typography.bodyMedium)
                         exercise?.let { name ->
                             val muscles = verifiedGuideFor(name)?.primaryMuscles.orEmpty()
                             Text(
@@ -141,13 +144,13 @@ fun ProgressScreen(
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().testTag("progress-metrics").switchOnSwipe(onStep = switchMetric), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ProgressMetric.entries.forEach { option ->
                 FilterChip(selected = metric == option, onClick = { metric = option; selectedSession = null }, label = { Text(option.label()) }, modifier = Modifier.weight(1f).then(if (option == ProgressMetric.MAX_WEIGHT) Modifier.testTag("metric-max-weight") else Modifier))
             }
         }
 
-        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = palette.surface), border = androidx.compose.foundation.BorderStroke(1.dp, palette.muted.copy(alpha = .2f))) {
+        Card(modifier = Modifier.switchOnSwipe(onStep = switchMetric), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = palette.surface), border = androidx.compose.foundation.BorderStroke(1.dp, palette.muted.copy(alpha = .2f))) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
@@ -215,7 +218,6 @@ fun ProgressScreen(
         } else recentSessions.forEach { session ->
             ProgressHistoryCard(session, exercise.orEmpty(), metric, state.settings.weightUnit, openSession)
         }
-        Text("Учитываются только завершённые рабочие подходы. Разминка, пропуски и незавершённые сессии исключены.", color = palette.muted, style = MaterialTheme.typography.bodySmall)
     }
     if (showMetricInfo) AlertDialog(
         onDismissRequest = { showMetricInfo = false },
@@ -290,23 +292,11 @@ private fun ProgressChart(points: List<ProgressPoint>, selectedId: String?, metr
                 ticks.forEach { Text(it.display(metric, unit), color = palette.muted, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
             }
             Canvas(Modifier.weight(1f).fillMaxHeight().then(tag?.let { Modifier.testTag(it) } ?: Modifier).pointerInput(points, coordinates) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    fun selectByX(x: Float) {
-                        val index = coordinates.indices.minByOrNull { i -> kotlin.math.abs(coordinates[i].x * size.width - x) } ?: return
-                        onSelect(points[index].sessionId)
-                    }
-                    selectByX(down.position.x)
-                    down.consume()
-                    do {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { change ->
-                            if (change.pressed) {
-                                selectByX(change.position.x)
-                                change.consume()
-                            }
-                        }
-                    } while (event.changes.any { it.pressed })
+                detectTapGestures { position ->
+                    val index = coordinates.indices.minByOrNull { i ->
+                        kotlin.math.abs(coordinates[i].x * size.width - position.x)
+                    } ?: return@detectTapGestures
+                    onSelect(points[index].sessionId)
                 }
             }.semantics {
                 contentDescription = chartDescription(points, selectedIndex, selectedPoint, metric, unit)
@@ -336,29 +326,6 @@ private fun ProgressChart(points: List<ProgressPoint>, selectedId: String?, metr
             val labels = listOf(points.first(), points[(points.lastIndex / 2)], points.last()).distinctBy { it.timestamp }
             labels.forEach { Text(dateShort(it.timestamp), color = palette.muted, style = MaterialTheme.typography.labelSmall) }
         }
-    }
-}
-
-@Composable
-internal fun TrendGraph(
-    history: List<TrainingSession>,
-    exerciseName: String,
-    from: Long?,
-    metric: ProgressMetric,
-    unit: WeightUnit,
-    height: androidx.compose.ui.unit.Dp = 150.dp,
-    showLabels: Boolean = true,
-    onPointClick: ((String) -> Unit)? = null,
-) {
-    val points = calculateProgressSeries(history, exerciseName, from, metric = metric)
-    if (points.isEmpty()) {
-        Text("Нет завершённых рабочих подходов для графика.", color = LocalPalette.current.muted)
-        return
-    }
-    var selected by remember(points, metric) { mutableStateOf(points.last().sessionId) }
-    ProgressChart(points, selected, metric, unit, Modifier.fillMaxWidth().height(height), showAxes = showLabels) { id ->
-        selected = id
-        onPointClick?.invoke(id)
     }
 }
 

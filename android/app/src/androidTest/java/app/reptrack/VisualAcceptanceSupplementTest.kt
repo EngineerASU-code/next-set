@@ -63,7 +63,8 @@ class VisualAcceptanceActivitySupplementTest {
                 compose.waitUntil(10_000) { instrumentation.targetContext.resources.configuration.fontScale >= scale.toFloat() }
                 val suffix = scale.replace('.', '-')
                 compose.onNodeWithTag("open-exchange").performClick()
-                compose.onNodeWithText("Профили").performScrollTo().performClick()
+                compose.onNodeWithText("Тренер").performScrollTo().performClick()
+                compose.onNodeWithText("Подопечные").performScrollTo().performClick()
                 compose.onAllNodesWithText(longProfile, substring = true).onFirst().performScrollTo().assertIsDisplayed()
                 if (scale == "2.0") {
                     val screenWidth = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
@@ -77,7 +78,7 @@ class VisualAcceptanceActivitySupplementTest {
                 }
                 capture("C15-long-profile-font-$suffix")
 
-                compose.onNodeWithTag("nav-plan").performClick()
+                compose.onNodeWithTag("nav-gym").performClick()
                 compose.onNodeWithText(longExercise, substring = true).performScrollTo().performClick()
                 compose.onNodeWithTag("exercise-screen-title").assertIsDisplayed().assertTextEquals(longExercise)
                 capture("C15-long-exercise-font-$suffix")
@@ -96,8 +97,7 @@ class VisualAcceptanceActivitySupplementTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithTag("nav-home").fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText("История появится после первой тренировки").assertIsDisplayed()
-            compose.onNodeWithText("Пока нет записей").assertIsDisplayed()
+            compose.onNodeWithText("Календарь тренировок").performScrollTo().assertIsDisplayed()
             capture("C02-home-empty")
         } finally {
             scenario.close()
@@ -199,7 +199,7 @@ class VisualAcceptanceActivitySupplementTest {
             }
             compose.onNodeWithTag("nav-gym").performClick()
             // GymScreen opens the general catalog through this button.
-            compose.onNodeWithText("Открыть каталог упражнений").performScrollTo().performClick()
+            compose.onNodeWithText("Каталог упражнений").performScrollTo().performClick()
             compose.onNodeWithText("Каталог упражнений").assertIsDisplayed()
             val search = compose.onNodeWithText("Поиск упражнения")
             search.performClick()
@@ -226,7 +226,7 @@ class VisualAcceptanceActivitySupplementTest {
 
             compose.onNodeWithTag("exercise-back").performClick()
             compose.onNodeWithTag("catalog-back").performClick()
-            compose.onNodeWithTag("nav-plan").performClick()
+            compose.onNodeWithTag("nav-gym").performClick()
             compose.onNodeWithText("Каталог").performScrollTo().performClick()
             compose.onNodeWithText("Каталог упражнений").assertIsDisplayed()
             compose.onNodeWithText("Поиск упражнения").performClick()

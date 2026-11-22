@@ -68,7 +68,8 @@ internal fun encodeDiaryArchive(
         JSONObject().put(
             "weightUnit",
             settings.weightUnit.name,
-        ).put("theme", settings.theme.name).put("restTimerEnabled", settings.restTimerEnabled).put("userRole", settings.userRole.name),
+        ).put("theme", settings.theme.name).put("restTimerEnabled", settings.restTimerEnabled).put("userRole", settings.userRole.name)
+            .put("lengthUnit", settings.lengthUnit.name).put("defaultRestSeconds", settings.defaultRestSeconds),
     )
     .toString().toByteArray(Charsets.UTF_8)
 
@@ -127,6 +128,8 @@ internal fun decodeDiaryArchive(json: ByteArray): ArchivedDiary {
     val settings = DiarySettings(
         weightUnit = runCatching { WeightUnit.valueOf(settingsJson.optString("weightUnit")) }.getOrDefault(WeightUnit.KG),
         theme = runCatching { DiaryTheme.valueOf(settingsJson.optString("theme")) }.getOrDefault(DiaryTheme.PURPLE_PRO),
+        lengthUnit = runCatching { LengthUnit.valueOf(settingsJson.optString("lengthUnit")) }.getOrDefault(LengthUnit.CM),
+        defaultRestSeconds = settingsJson.optInt("defaultRestSeconds", 90).coerceIn(5, 900),
         restTimerEnabled = settingsJson.optBoolean("restTimerEnabled", true),
         userRole = runCatching {
             UserRole.valueOf(settingsJson.optString("userRole", "SELF_DIRECTED"))

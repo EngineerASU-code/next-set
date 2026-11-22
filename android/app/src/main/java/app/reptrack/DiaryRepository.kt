@@ -27,12 +27,19 @@ data class DiaryProfile(
     val publicId: String = UUID.randomUUID().toString(),
 )
 
+enum class LengthUnit { CM, FT_IN }
+
 data class DiarySettings(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val theme: DiaryTheme = DiaryTheme.PURPLE_PRO,
     val restTimerEnabled: Boolean = true,
     val userRole: UserRole = UserRole.SELF_DIRECTED,
+    val lengthUnit: LengthUnit = LengthUnit.CM,
+    val defaultRestSeconds: Int = 90,
 )
+
+internal val DiaryProfile.isLegacyDemo: Boolean
+    get() = kind == ProfileKind.TRAINEE && (id == demoReportsProfileId || name == "Демо · визуальная проверка")
 
 data class PlanExercise(
     val id: String,
@@ -194,10 +201,12 @@ class DiaryRepository(context: Context, databaseName: String = "reptrack.db") {
     fun finish(sessionId: String) = helper.finish(sessionId)
     fun cancel(sessionId: String) = helper.cancel(sessionId)
     fun updateComment(sessionId: String, comment: String) = helper.updateComment(sessionId, comment)
+    fun deleteHistoryEntry(sessionId: String) = helper.deleteHistoryEntry(sessionId)
+    fun clearHistory() = helper.clearHistory()
     fun renamePlan(id: String, name: String) = helper.renamePlan(id, name)
     fun movePlan(id: String, offset: Int) = helper.movePlan(id, offset)
     fun createPlan(name: String) = helper.createPlan(name)
-    fun createStarterPlans() = helper.createStarterPlans()
+    internal fun addWorkoutPreset(preset: TrainingPlan) = helper.addWorkoutPreset(preset)
     fun duplicatePlan(id: String) = helper.duplicatePlan(id)
     fun deletePlan(id: String) = helper.deletePlan(id)
     fun setPlanInCycle(id: String, included: Boolean) = helper.setPlanInCycle(id, included)
@@ -208,8 +217,10 @@ class DiaryRepository(context: Context, databaseName: String = "reptrack.db") {
     fun setWeightUnit(unit: WeightUnit) = helper.setSetting("weight_unit", unit.name)
     fun setTheme(theme: DiaryTheme) = helper.setSetting("theme", theme.name)
     fun setRestTimerEnabled(enabled: Boolean) = helper.setSetting("rest_timer_enabled", enabled.toString())
+    fun setLengthUnit(unit: LengthUnit) = helper.setSetting("length_unit", unit.name)
+    fun setDefaultRestSeconds(seconds: Int) = helper.setSetting("default_rest_seconds", seconds.coerceIn(5, 900).toString())
     fun setUserRole(role: UserRole) = helper.setSetting("user_role", role.name)
-    fun createTraineeProfile(name: String) = helper.createTraineeProfile(name)
+    fun createTraineeProfile(name: String, select: Boolean = true) = helper.createTraineeProfile(name, select)
     fun renameProfile(id: String, name: String) = helper.renameProfile(id, name)
     fun setActiveProfile(id: String) = helper.setActiveProfile(id)
     internal fun createDemoReportsProfile() {
@@ -647,6 +658,15 @@ class DiaryRepository(context: Context, databaseName: String = "reptrack.db") {
             plainText.fill(0)
         }
     }
+    fun exportWorkoutArchive(sessionId: String?): ByteArray {
+        val sessions = helper.completedSessions(personalProfileId).filter { sessionId == null || it.id == sessionId }
+        return encodeResultExport(sessions).also {
+            require(it.size <= maxExchangePayloadBytes) { "Архив тренировок слишком большой" }
+        }
+    }
+
+    fun restoreWorkoutArchive(bytes: ByteArray): Int = helper.mergePersonalWorkouts(decodeResultExport(bytes))
+
     fun exportPlans(): ByteArray = encodePlanExport(helper.plans())
     fun importPlans(json: ByteArray) = helper.importPlans(decodePlanExport(json))
     fun close() = helper.close()
@@ -662,7 +682,7 @@ private fun planChanges(current: TrainingPlan?, incoming: TrainingPlan): List<St
     return describePlanChanges(current, incoming)
 }
 
-internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") : SQLiteOpenHelper(context, databaseName, null, 8) {
+internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") : SQLiteOpenHelper(context, databaseName, null, 9) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -764,6 +784,13 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
             }
             db.execSQL("CREATE UNIQUE INDEX profiles_public_id ON profiles(public_id)")
             db.execSQL("INSERT OR IGNORE INTO app_settings(key,value) VALUES('user_role','SELF_DIRECTED')")
+        }
+        if (oldVersion < 9) {
+            db.execSQL(
+                "UPDATE app_settings SET value=? WHERE key='active_profile_id' AND value IN " +
+                    "(SELECT id FROM profiles WHERE kind='TRAINEE' AND (id=? OR name=?))",
+                arrayOf(personalProfileId, demoReportsProfileId, "Демо · визуальная проверка"),
+            )
         }
     }
 
@@ -872,6 +899,8 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
         return DiarySettings(
             weightUnit = runCatching { WeightUnit.valueOf(values["weight_unit"] ?: "KG") }.getOrDefault(WeightUnit.KG),
             theme = runCatching { DiaryTheme.valueOf(values["theme"] ?: "PURPLE_PRO") }.getOrDefault(DiaryTheme.PURPLE_PRO),
+            lengthUnit = runCatching { LengthUnit.valueOf(values["length_unit"].orEmpty()) }.getOrDefault(LengthUnit.CM),
+            defaultRestSeconds = values["default_rest_seconds"]?.toIntOrNull()?.coerceIn(5, 900) ?: 90,
             restTimerEnabled = values["rest_timer_enabled"]?.toBooleanStrictOrNull() ?: true,
             userRole = runCatching { UserRole.valueOf(values["user_role"] ?: "SELF_DIRECTED") }.getOrDefault(UserRole.SELF_DIRECTED),
         )
@@ -1265,6 +1294,42 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
         }
     }
 
+    fun mergePersonalWorkouts(sessions: List<TrainingSession>): Int {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var changed = 0
+            sessions.forEach { session ->
+                val saved = db.rawQuery(
+                    "SELECT owner_id,status,ended_at,plan_id FROM sessions WHERE id=?",
+                    arrayOf(session.id),
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) session.copy(
+                        ownerId = cursor.getString(0),
+                        status = SessionStatus.valueOf(cursor.getString(1)),
+                        endedAt = if (cursor.isNull(2)) null else cursor.getLong(2),
+                        planId = cursor.getString(3),
+                    ) else null
+                }
+                if (saved == null) {
+                    insertImportedSession(db, personalProfileId, session)
+                    changed++
+                } else if (
+                    saved.ownerId == personalProfileId && saved.status == SessionStatus.COMPLETED &&
+                    requireNotNull(session.endedAt) > requireNotNull(saved.endedAt)
+                ) {
+                    db.delete("sessions", "id=?", arrayOf(session.id))
+                    insertImportedSession(db, personalProfileId, session, saved.planId)
+                    changed++
+                }
+            }
+            db.setTransactionSuccessful()
+            return changed
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun importDemoReports(sessions: List<TrainingSession>) {
         val db = writableDatabase
         db.beginTransaction()
@@ -1297,13 +1362,13 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
         }
     }
 
-    private fun insertImportedSession(db: SQLiteDatabase, ownerId: String, session: TrainingSession) {
+    private fun insertImportedSession(db: SQLiteDatabase, ownerId: String, session: TrainingSession, planId: String? = null) {
         db.insertOrThrow(
             "sessions",
             null,
             ContentValues().apply {
                 put("id", session.id)
-                putNull("plan_id")
+                put("plan_id", planId)
                 put("owner_id", ownerId)
                 put("plan_name", session.planName)
                 put("plan_version", session.planVersion)
@@ -1618,7 +1683,7 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
         if (profiles().any { it.id == id }) setSetting("active_profile_id", id)
     }
 
-    fun createTraineeProfile(name: String) {
+    fun createTraineeProfile(name: String, select: Boolean = true) {
         val safe = name.trim().take(64)
         if (safe.isEmpty()) return
         val id = UUID.randomUUID().toString()
@@ -1636,15 +1701,7 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                     put("created_at", System.currentTimeMillis())
                 },
             )
-            db.insertWithOnConflict(
-                "app_settings",
-                null,
-                ContentValues().apply {
-                    put("key", "active_profile_id")
-                    put("value", id)
-                },
-                SQLiteDatabase.CONFLICT_REPLACE,
-            )
+            if (select) setSetting("active_profile_id", id)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1659,7 +1716,7 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                 ContentValues().apply {
                     put("name", safe)
                 },
-                "id=? AND kind='TRAINEE'",
+                "id=?",
                 arrayOf(id),
             )
         }
@@ -2131,6 +2188,18 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
         buildList { while (c.moveToNext()) add(session(c)) }
     }
 
+    fun deleteHistoryEntry(sessionId: String) = writableDatabase.delete(
+        "sessions",
+        "id=? AND owner_id=? AND status='COMPLETED'",
+        arrayOf(sessionId, activeOwnerId()),
+    )
+
+    fun clearHistory() = writableDatabase.delete(
+        "sessions",
+        "owner_id=? AND status='COMPLETED'",
+        arrayOf(activeOwnerId()),
+    )
+
     fun allSessions(): List<TrainingSession> = readableDatabase.rawQuery(
         "SELECT id,plan_id,owner_id,plan_name,plan_version,status,started_at,ended_at,comment FROM sessions ORDER BY started_at",
         null,
@@ -2307,6 +2376,8 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
             archive.profiles.forEach { applyArchivedIncomingPrograms(db, it.id) }
             setSetting("weight_unit", archive.settings.weightUnit.name)
             setSetting("theme", archive.settings.theme.name)
+            setSetting("default_rest_seconds", archive.settings.defaultRestSeconds.toString())
+            setSetting("length_unit", archive.settings.lengthUnit.name)
             setSetting("rest_timer_enabled", archive.settings.restTimerEnabled.toString())
             setSetting("user_role", archive.settings.userRole.name)
             setSetting("active_profile_id", archive.activeProfileId)
@@ -2316,7 +2387,11 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
         }
     }
 
-    fun importPlans(imported: List<TrainingPlan>) {
+    fun addWorkoutPreset(source: TrainingPlan) {
+        importPlans(listOf(source), appendImportLabel = false)
+    }
+
+    fun importPlans(imported: List<TrainingPlan>, appendImportLabel: Boolean = true) {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -2332,7 +2407,7 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                     null,
                     ContentValues().apply {
                         put("id", id)
-                        put("name", "${source.name} (импорт)".take(48))
+                        put("name", if (appendImportLabel) "${source.name} (импорт)".take(48) else source.name)
                         put("position", position++)
                         put("in_cycle", 0)
                         put("owner_id", ownerId)
@@ -2458,7 +2533,9 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
 
     fun toggleSet(set: TrainingSet) {
         val done = !set.done
-        val restOn = settings().restTimerEnabled
+        val preferences = settings()
+        val restOn = preferences.restTimerEnabled
+        val restSeconds = if (set.restSeconds == 90) preferences.defaultRestSeconds else set.restSeconds
         writableDatabase.update(
             "session_sets",
             ContentValues().apply {
@@ -2467,9 +2544,9 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                     "rest_until",
                     if (done &&
                         restOn &&
-                        set.restSeconds > 0
+                        restSeconds > 0
                     ) {
-                        System.currentTimeMillis() + set.restSeconds * 1000L
+                        System.currentTimeMillis() + restSeconds * 1000L
                     } else {
                         null
                     },
