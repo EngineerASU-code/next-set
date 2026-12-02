@@ -1,10 +1,8 @@
-# RepTrack launcher icon
+# Next Set launcher icon
 
-The Android launcher uses an adaptive icon: a `#12101C` Purple Pro background and a recognizable symmetric dumbbell (two plates per side and a short handle), drawn as VectorDrawable. The paths sit within the adaptive icon's central safe zone, so circle and squircle launcher masks retain the full mark. Android 13+ receives the same dumbbell silhouette as a single-color themed icon.
+The Android launcher uses the «Страхующий» mascot as the foreground of its adaptive icon. The foreground resource applies a 19% inset to `next_set_spotter.png` over the `#10001A` background. The same mascot appears in the app header.
 
-- Preview: [RepTrack-launcher-icon-preview.svg](RepTrack-launcher-icon-preview.svg)
-- Matching Telegram bot profile avatar (512 × 512 PNG): [telegram-bot-avatar.png](telegram-bot-avatar.png)
-- Android 8–12: `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`
-- Android 13+: matching v33 resources add `ic_launcher_monochrome.xml`
-- Minimum supported Android is API 26, so adaptive launcher resources cover the full supported range; no legacy raster icon is needed.
-- The preview shows the actual launcher vector: bright purple plates and a lighter violet handle on the dark background. The app's separate in-screen glyphs remain unchanged.
+- [Original mascot artwork](next-set-icons/01-spotter.png)
+- [Android mascot resource](../android/app/src/main/res/drawable-nodpi/next_set_spotter.png)
+- [Telegram bot avatar](telegram-bot-avatar.png)
+- Android launcher definitions are in `mipmap-anydpi-v26` and `mipmap-anydpi-v33`.
