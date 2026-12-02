@@ -42,7 +42,7 @@ android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "app.reptrack"
+        applicationId = "app.nextset"
         minSdk = 26
         targetSdk = 35
         versionCode = 10

@@ -230,14 +230,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val vm: DiaryViewModel = viewModel()
-            RepTrackApp(vm)
+            NextSetApp(vm)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RepTrackApp(vm: DiaryViewModel) {
+private fun NextSetApp(vm: DiaryViewModel) {
     val state by vm.snapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val onboardingPreferences = remember(context) {

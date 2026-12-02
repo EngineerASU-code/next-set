@@ -12,8 +12,8 @@ createServer(async (_request, response) => {
     response.end(await readFile(page));
   } catch {
     response.writeHead(500);
-    response.end("RepTrack could not load the app.");
+    response.end("Next Set could not load the app.");
   }
 }).listen(port, "127.0.0.1", () =>
-  console.log(`RepTrack: http://127.0.0.1:${port}`),
+  console.log(`Next Set: http://127.0.0.1:${port}`),
 );

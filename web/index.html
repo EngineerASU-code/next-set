@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#100d18" />
-    <title>RepTrack — твой прогресс</title>
+    <title>Next Set — твой прогресс</title>
     <style>
       :root {
         color-scheme: dark;
@@ -779,7 +779,7 @@
         } else
           body = `<div class="card"><h3 class="sectiontitle">История тренировок</h3>${state.sessions.length ? `<div class="exercise-list">${state.sessions.map((s) => `<div class="listrow"><div><b>${esc(s.name)}</b><div class="muted">${new Date(s.date).toLocaleString("ru-RU")} · ${s.items.length} упражнений</div></div><div style="text-align:right"><b>${volume(s).toLocaleString("ru-RU")} кг</b><div class="muted">объём</div></div></div>`).join("")}</div>` : '<div class="empty">История появится после завершения тренировки</div>'}</div>`;
         document.querySelector("#app").innerHTML =
-          `<section class="device"><div class="statusbar"><span>9:41</span><span class="status-icons">◆ ◉ ▮ 100%</span></div><header class="top"><div class="brand">✦ Rep<i>Track</i></div><div class="topright"><span class="pill">● Только на этом устройстве</span><button class="iconbtn" onclick="exportData()" title="Экспорт данных">⇧</button><button class="iconbtn" onclick="importData()" title="Импорт данных">⚙</button></div></header><div class="layout"><nav class="nav"><small>Тренировки</small>${[
+          `<section class="device"><div class="statusbar"><span>9:41</span><span class="status-icons">◆ ◉ ▮ 100%</span></div><header class="top"><div class="brand">✦ Next <i>Set</i></div><div class="topright"><span class="pill">● Только на этом устройстве</span><button class="iconbtn" onclick="exportData()" title="Экспорт данных">⇧</button><button class="iconbtn" onclick="importData()" title="Импорт данных">⚙</button></div></header><div class="layout"><nav class="nav"><small>Тренировки</small>${[
             ["Главная", "⌂"],
             ["Зал", "♧"],
             ["План", "▦"],
@@ -792,7 +792,7 @@
             )
             .join(
               "",
-            )}<small>Данные сохраняются автоматически</small></nav><main class="content"><h1 class="heading">${tab === "Главная" ? "Твой прогресс. Твой план." : tab}</h1><p class="sub">${tab === "Главная" ? "Сильнее с каждой тренировкой" : "Локально сохранено на этом устройстве"}</p>${body}<p class="foot">RepTrack · Purple Pro · Данные хранятся в этом браузере</p></main></div><div class="android-home"></div></section>`;
+            )}<small>Данные сохраняются автоматически</small></nav><main class="content"><h1 class="heading">${tab === "Главная" ? "Твой прогресс. Твой план." : tab}</h1><p class="sub">${tab === "Главная" ? "Сильнее с каждой тренировкой" : "Локально сохранено на этом устройстве"}</p>${body}<p class="foot">Next Set · Purple Pro · Данные хранятся в этом браузере</p></main></div><div class="android-home"></div></section>`;
       }
       function volume(s) {
         return s.items.reduce(
@@ -835,7 +835,7 @@
             type: "application/json",
           }),
         );
-        a.download = "reptrack-export.json";
+        a.download = "next-set-export.json";
         a.click();
         URL.revokeObjectURL(a.href);
       }
@@ -856,7 +856,7 @@
             save();
             render();
           } catch {
-            alert("Не удалось прочитать файл RepTrack");
+            alert("Не удалось прочитать файл Next Set");
           }
         };
         f.click();
