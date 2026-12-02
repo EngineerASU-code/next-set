@@ -4,7 +4,6 @@
 
 - Основное офлайн-приложение — `android/`; сверяй команды и требования с `android/README.md`.
 - Необязательный Telegram relay Stage 3 находится в `telegram-bot/` и использует Cloudflare Worker + D1. Реальное развёртывание и внешние интеграции не запускай без отдельного запроса.
-- `web/` — отдельный браузерный прототип; `dist/index.html` — его копия для статического хостинга, не часть Android-сборки.
 - Для поиска связей начни с `docs/project/ARCHITECTURE_INDEX.md` и текущего Graphify. Сверяй `commitSha` с `HEAD`; гипотезы подтверждай исходниками при устаревшем или неполном графе.
 - ТЗ задач сохраняются в `docs/tasks/`; используй `docs/tasks/TEMPLATE.md`, не подменяй его выдуманными требованиями.
 
@@ -12,7 +11,7 @@
 
 - Для Android нужны JDK 17/21, Android SDK API 36 и Build Tools 36.0.0. Из `android/` запускай `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`, `.\gradlew.bat :app:lintDebug` (Android Gradle Plugin) или с подключённым эмулятором/устройством `.\gradlew.bat :app:connectedDebugAndroidTest`.
 - Для Telegram из `telegram-bot/` доступны `node --check src/index.mjs` и `node --test test/index.test.mjs`; используются встроенные возможности Node.js 24+.
-- Для Android Kotlin настроен KtLint, для JavaScript/web — Prettier. `.github/workflows/ci.yml` запускает Node-проверки, Prettier, KtLint для затронутых Kotlin-файлов, Android lint, unit tests и debug-сборку на pull request и push в `main`; `git diff --check` проверяет пробелы в diff.
+- Для Android Kotlin настроен KtLint, для Telegram JavaScript — Prettier. `.github/workflows/ci.yml` запускает Node-проверки, Prettier, KtLint для затронутых Kotlin-файлов, Android lint, unit tests и debug-сборку на pull request и push в `main`; `git diff --check` проверяет пробелы в diff.
 - Не запускай служебные скрипты из `tools/` или `tasks/` как тесты: они могут менять настройки, запускать процессы или обращаться к внешним API.
 
 ## Данные и рабочее дерево

@@ -17,9 +17,10 @@ internal data class ExerciseCatalogEntry(
     val commonMistakes: List<String>,
     val safetyNotes: String,
     val artKey: String,
+    val illustratedExerciseName: String? = null,
 )
 
-internal val exerciseCatalog: List<ExerciseCatalogEntry> = listOf(
+private val baseExerciseCatalog: List<ExerciseCatalogEntry> = listOf(
     // Грудь
     e(
         "chest-barbell-bench", "Жим штанги лёжа", "Жим лёжа со штангой", ExerciseMuscleGroup.CHEST,
@@ -1663,10 +1664,9 @@ internal val exerciseCatalog: List<ExerciseCatalogEntry> = listOf(
         ),
         "Дышите спокойно, не задерживая дыхание.", "Не бросайте груз; не поднимайте плечи и не раскачивайтесь.", "Начните с небольшого веса, освободите место под грузом и контролируйте опускание.",
     ),
-).map { entry ->
-    val artwork = exerciseCatalogArtworkById[entry.id] ?: error("Для упражнения ${entry.id} не назначена иллюстрация")
-    entry.copy(artKey = artwork)
-}
+)
+
+internal val exerciseCatalog = baseExerciseCatalog + exerciseCatalogVariants(baseExerciseCatalog)
 
 internal fun normalizeExerciseCatalogLabel(value: String): String =
     value.trim().lowercase(Locale.ROOT).replace('ё', 'е').replace(Regex("[^a-zа-я0-9]+"), " ").trim()
@@ -1679,6 +1679,13 @@ private val exerciseCatalogNameIndex: Map<String, ExerciseCatalogEntry> = exerci
 
 internal fun exerciseCatalogEntryForName(name: String): ExerciseCatalogEntry? =
     exerciseCatalogNameIndex[normalizeExerciseCatalogLabel(name)]
+
+internal fun exerciseCatalogReplacements(name: String): List<ExerciseCatalogEntry> {
+    val current = exerciseCatalogEntryForName(name) ?: return emptyList()
+    return exerciseCatalog.filter { entry ->
+        entry.id != current.id && entry.primaryMuscles.any { it in current.primaryMuscles }
+    }
+}
 
 private fun e(
     id: String,

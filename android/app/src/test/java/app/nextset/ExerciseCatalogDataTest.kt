@@ -7,6 +7,32 @@ import org.junit.Test
 
 class ExerciseCatalogDataTest {
     @Test
+    fun specializedBenchVariantsUseTheirOwnIllustrations() {
+        val bench = exerciseCatalog.single { it.id == "chest-barbell-bench" }
+        val dumbbellBench = exerciseCatalog.single { it.id == "chest-dumbbell-bench" }
+        val variants = listOf(
+            "${bench.id}-decline",
+            "${bench.id}-spoto",
+            "${bench.id}-pin",
+            "${dumbbellBench.id}-single",
+            "${dumbbellBench.id}-squeeze",
+        ).map { id ->
+            exerciseCatalog.single { it.id == id }
+        }
+        assertEquals(7, (variants.map { it.artKey } + bench.artKey + dumbbellBench.artKey).toSet().size)
+        assertTrue(variants.all { it.illustratedExerciseName == null })
+    }
+
+    @Test
+    fun replacementsIncludeCatalogVariantsWithTheSamePrimaryMuscle() {
+        val alternatives = exerciseCatalogReplacements("жим лёжа со штангой")
+        assertTrue(alternatives.any { it.id == "chest-barbell-bench-spoto" })
+        assertTrue(alternatives.all { ExerciseMuscleGroup.CHEST in it.primaryMuscles })
+        assertFalse(alternatives.any { it.id == "chest-barbell-bench" || it.id == "triceps-close-bench" })
+        assertTrue(exerciseCatalogReplacements("Самодельное упражнение").isEmpty())
+    }
+
+    @Test
     fun readyWorkoutsHaveThreeDistinctCatalogBackedOptionsPerGroup() {
         val allPrimaryGroups = mutableSetOf<ExerciseMuscleGroup>()
         assertEquals(ExerciseMuscleGroup.entries.toSet() - ExerciseMuscleGroup.MIDDLE_BACK, workoutPresetsByGroup.keys)
@@ -29,16 +55,18 @@ class ExerciseCatalogDataTest {
 
     @Test
     fun catalogEntriesAreCompleteUniqueAndCoverAllMuscleGroups() {
-        assertTrue(exerciseCatalog.size >= 120)
+        assertTrue(exerciseCatalog.size >= 500)
         assertEquals(exerciseCatalog.size, exerciseCatalog.map { it.id }.toSet().size)
-        assertEquals(exerciseCatalog.map { it.id }.toSet(), exerciseCatalogArtworkById.keys)
+        assertEquals(exerciseCatalog.size, exerciseCatalog.map { normalizeExerciseCatalogLabel(it.name) }.toSet().size)
+        assertEquals(exerciseCatalogArtworkById.values.toSet(), exerciseCatalog.map { it.artKey }.toSet())
         assertEquals(ExerciseMuscleGroup.entries.toSet(), exerciseCatalog.flatMap { it.primaryMuscles }.toSet())
 
         exerciseCatalog.forEach { exercise ->
             assertFalse(exercise.id.isBlank())
             assertFalse(exercise.name.isBlank())
             assertTrue(exercise.aliases.isNotEmpty() && exercise.aliases.all(String::isNotBlank))
-            assertTrue(exercise.primaryMuscles.isNotEmpty())
+            assertEquals(1, exercise.primaryMuscles.size)
+            assertTrue(exercise.primaryMuscles.none { it in exercise.secondaryMuscles })
             assertFalse(exercise.equipment.isBlank())
             assertFalse(exercise.setup.isBlank())
             assertTrue(exercise.steps.size >= 2 && exercise.steps.all(String::isNotBlank))

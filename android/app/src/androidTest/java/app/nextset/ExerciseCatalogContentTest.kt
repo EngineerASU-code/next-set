@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -55,13 +56,25 @@ class ExerciseCatalogContentTest {
 
         compose.onNodeWithTag("catalog-search").performTextClearance()
         compose.onNodeWithTag("catalog-muscle-CHEST").performClick()
-        val chestExerciseCount = exerciseCatalog.count {
-            ExerciseMuscleGroup.CHEST in it.primaryMuscles || ExerciseMuscleGroup.CHEST in it.secondaryMuscles
-        }
+        val chestExerciseCount = exerciseCatalog.count { ExerciseMuscleGroup.CHEST in it.primaryMuscles }
         compose.onNodeWithText("$chestExerciseCount упражнений").assertIsDisplayed()
         compose.onNodeWithTag("catalog-list").performScrollToIndex(0)
         compose.onNodeWithTag("catalog-chest-barbell-bench").assertIsDisplayed()
         compose.onNodeWithTag("catalog-biceps-barbell-curl").assertDoesNotExist()
+
+        compose.onNodeWithTag("catalog-search").performTextInput("Жим штанги лёжа")
+        listOf(ExerciseMuscleGroup.TRICEPS, ExerciseMuscleGroup.SHOULDERS).forEach { muscle ->
+            compose.onNodeWithTag("catalog-muscle-${muscle.name}").performScrollTo().performClick()
+            compose.onNodeWithTag("catalog-chest-barbell-bench").assertDoesNotExist()
+            compose.onNodeWithText("0 упражнений").assertIsDisplayed()
+        }
+
+        compose.onNodeWithTag("catalog-search").performTextClearance()
+        compose.onNodeWithTag("catalog-search").performTextInput("Жим Спото")
+        compose.onNodeWithText("0 упражнений").assertIsDisplayed()
+        compose.onNodeWithTag("catalog-muscle-CHEST").performScrollTo().performClick()
+        compose.onNodeWithTag("catalog-list").performScrollToIndex(0)
+        compose.onNodeWithTag("catalog-chest-barbell-bench-spoto").assertIsDisplayed()
     }
 
     @Test

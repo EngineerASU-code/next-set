@@ -10,6 +10,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -234,9 +237,11 @@ class VisualAcceptanceActivitySupplementTest {
             compose.onNodeWithTag("catalog-quads-back-squat").performClick()
             compose.onNodeWithText("Добавить выбранные · 1").assertIsDisplayed()
             capture("C10-catalog-plan-select")
-            compose.onNodeWithText("Детали").performClick()
+            compose.onNode(
+                hasText("Детали") and hasAnyAncestor(hasTestTag("catalog-quads-back-squat")),
+            ).performClick()
             compose.onNodeWithTag("tab-technique").performClick()
-            compose.onNodeWithText("Техника выполнения").assertIsDisplayed()
+            compose.onNodeWithText("Техника выполнения").performScrollTo().assertIsDisplayed()
             val targetExercises = repository.load().plans.first { it.name == "Фикстура каталога" }.exercises
             check(targetExercises.map { it.name } == listOf("Жим ногами")) {
                 "Opening catalog details must not add the selected exercise to the plan"

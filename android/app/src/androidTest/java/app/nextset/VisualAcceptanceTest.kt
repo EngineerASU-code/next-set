@@ -7,7 +7,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -54,7 +56,7 @@ class VisualAcceptanceTest {
             }
             compose.onNodeWithTag("workout-calendar").assertExists()
             capture("C01-home")
-            compose.onNodeWithText("Сводка").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Рекорды").performScrollTo().assertIsDisplayed()
             capture("C01-home-bottom")
             listOf("gym", "plan", "progress", "history").forEach { route ->
                 compose.onNodeWithTag("nav-$route").performClick()
@@ -76,7 +78,7 @@ class VisualAcceptanceTest {
                         .config[SemanticsProperties.EditableText].text
                     org.junit.Assert.assertEquals(draftSets.toString(), editedSets)
                     capture("C09-plan-editor-draft")
-                    compose.onNodeWithText("Назад").performClick()
+                    compose.onNode(hasText("Назад") and hasAnyAncestor(isDialog())).performClick()
                 }
                 if (route == "progress") {
                     compose.onNodeWithText("1 мес.").assertIsSelected()

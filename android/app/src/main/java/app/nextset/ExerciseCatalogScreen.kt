@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -45,15 +46,17 @@ internal fun ExerciseCatalogContent(
 ) {
     val palette = LocalPalette.current
     val search = query.trim()
-    val filteredEntries = entries.filter { entry ->
-        (
-            search.isEmpty() ||
-                entry.name.contains(search, ignoreCase = true) ||
-                entry.aliases.any {
-                    it.contains(search, ignoreCase = true)
-                }
-            ) &&
-            (selectedMuscle == null || selectedMuscle in entry.primaryMuscles || selectedMuscle in entry.secondaryMuscles)
+    val filteredEntries = remember(entries, search, selectedMuscle) {
+        entries.filter { entry ->
+            (
+                search.isEmpty() ||
+                    entry.name.contains(search, ignoreCase = true) ||
+                    entry.aliases.any {
+                        it.contains(search, ignoreCase = true)
+                    }
+                ) &&
+                (selectedMuscle == null || selectedMuscle in entry.primaryMuscles)
+        }
     }
 
     Column(
@@ -71,7 +74,7 @@ internal fun ExerciseCatalogContent(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(selectedMuscle == null, { onMuscleSelected(null) }, label = { Text("Все мышцы") })
+            FilterChip(selectedMuscle == null, { onMuscleSelected(null) }, label = { Text("Все группы") })
             ExerciseMuscleGroup.entries.forEach { muscle ->
                 FilterChip(
                     selected = selectedMuscle == muscle,

@@ -31,7 +31,7 @@ jobs:
       - name: Install pinned Prettier
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
 
-      - name: Check JavaScript and web formatting
+      - name: Check Telegram JavaScript formatting
         run: npm run format:check
 
   android:

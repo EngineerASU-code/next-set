@@ -20,6 +20,33 @@ class DiaryRepositoryInstrumentedTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun catalogBatchKeepsSelectionOrderInTemplateAndStartedSession() {
+        val databaseName = "exercise-order-${UUID.randomUUID()}.db"
+        val repository = DiaryRepository(context, databaseName)
+        try {
+            repository.createPlan("Порядок")
+            val templateId = repository.load().plans.single { it.name == "Порядок" }.id
+            repository.addExercise(templateId, "Разминка")
+            val chosen = listOf("Тяга Пендли", "Жим Спото", "Жим платформы одной ногой")
+            repository.addExercises(templateId, chosen)
+            val expected = listOf("Разминка") + chosen
+            assertEquals(expected, repository.load().plans.single { it.id == templateId }.exercises.map { it.name })
+            repository.start(templateId)
+            val session = requireNotNull(repository.load().activeSession)
+            assertEquals(expected, session.exercises.map { it.name })
+            val exercise = session.exercises.first()
+            exercise.sets.forEach(repository::toggleSet)
+            val completed = requireNotNull(repository.load().activeSession).exercises.first()
+            assertTrue(completed.isComplete)
+            repository.toggleSet(completed.sets.first())
+            assertFalse(requireNotNull(repository.load().activeSession).exercises.first().isComplete)
+        } finally {
+            repository.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun schemaV1MigratesAndKeepsPlansAndSessions() {
         val name = "migration-${UUID.randomUUID()}.db"
         val legacy = context.openOrCreateDatabase(name, 0, null)

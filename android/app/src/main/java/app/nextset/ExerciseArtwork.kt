@@ -115,7 +115,8 @@ fun ExerciseTechniqueMedia(name: String, modifier: Modifier = Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ExerciseArtwork(catalogEntry, Modifier.fillMaxWidth().aspectRatio(1f))
             Text(
-                "Иллюстрация для наглядности; техника описана отдельно.",
+                catalogEntry.illustratedExerciseName?.let { "На иллюстрации базовое упражнение «$it»." }
+                    ?: "Иллюстрация для наглядности; техника описана отдельно.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )

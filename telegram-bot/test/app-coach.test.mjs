@@ -85,6 +85,32 @@ function setup(t) {
   return { sql, db, requests, env, request, message, press };
 }
 
+test("start menu and slash commands explain connecting a coach and sending a workout", async (t) => {
+  const { message, press, requests } = setup(t);
+  await message(11, "Анна", "/start");
+  assert.deepEqual(
+    requests.at(-1).body.reply_markup.inline_keyboard.map((row) =>
+      row.map((button) => button.text),
+    ),
+    [
+      ["Подключить тренера"],
+      ["Отправить тренировку"],
+      ["Мои связи", "Как подключиться"],
+    ],
+  );
+  for (const [action, command, expected] of [
+    ["coach_connect", "/connect", /Передать ID тренеру/],
+    ["coach_workout", "/workout", /завершённую тренировку/],
+  ]) {
+    await press(11, "Анна", action);
+    assert.equal(requests.at(-2).method, "answerCallbackQuery");
+    const reply = requests.at(-1).body.text;
+    assert.match(reply, expected);
+    await message(11, "Анна", command);
+    assert.equal(requests.at(-1).body.text, reply);
+  }
+});
+
 test("account binding requires the separate device key and confirms both sides before delivering", async (t) => {
   const { request, message, press, requests, env } = setup(t);
   const key = "A".repeat(32);

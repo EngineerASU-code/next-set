@@ -2,7 +2,12 @@ package app.nextset
 
 internal val exerciseCatalogArtworkById: Map<String, String> = mapOf(
     "chest-barbell-bench" to "sprite:01:00",
+    "chest-barbell-bench-decline" to "exercise_art_decline_barbell_press",
+    "chest-barbell-bench-spoto" to "exercise_art_spoto_press",
+    "chest-barbell-bench-pin" to "exercise_art_pin_press",
     "chest-dumbbell-bench" to "sprite:02:00",
+    "chest-dumbbell-bench-single" to "exercise_art_single_dumbbell_press",
+    "chest-dumbbell-bench-squeeze" to "exercise_art_dumbbell_squeeze_press",
     "chest-incline-bench" to "sprite:02:01",
     "chest-cable-fly" to "sprite:01:03",
     "chest-machine-press" to "sprite:01:02",

@@ -259,7 +259,7 @@ async function handleUpdate(update, env) {
   const chatId = String(message.chat?.id ?? "");
   if (!chatId || message.chat?.type !== "private") {
     if (chatId)
-      await sendMessage(env, chatId, "Используй Next-Set-бота в личном чате.");
+      await sendMessage(env, chatId, "Открой бота Next Set в личном чате.");
     return;
   }
   const text = typeof message.text === "string" ? message.text.trim() : "";
@@ -269,7 +269,7 @@ async function handleUpdate(update, env) {
     return sendMessage(
       env,
       chatId,
-      "Next Set Relay.\n\nОткрой Обмен в Next Set, подключи Telegram и поделись приглашением с тренером. /connections показывает новые связи.\n\nДля ранее настроенного маршрута в приложении открой Настройки → Защищённый обмен и отправь в этот чат файл регистрации каждой связи. Оба участника должны сделать это со своих устройств. После подтверждения бот сможет пересылать отчёты и программы.\n\n/help — помощь\n/status — состояние связей\n/disconnect ID — отключить одну связь\n/disconnect — отключить все связи этого чата",
+      "Next Set.\n\nОткрой Обмен в Next Set, подключи Telegram и поделись приглашением с тренером. /connections показывает новые связи.\n\nДля ранее настроенного маршрута в приложении открой Настройки → Защищённый обмен и отправь в этот чат файл регистрации каждой связи. Оба участника должны сделать это со своих устройств. После подтверждения бот сможет пересылать отчёты и программы.\n\n/help — помощь\n/status — состояние связей\n/disconnect ID — отключить одну связь\n/disconnect — отключить все связи этого чата",
     );
   if (command === "/help")
     return sendMessage(

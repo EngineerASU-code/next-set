@@ -372,6 +372,13 @@ internal fun WorkoutProgramScreen(store: WorkoutPrograms, state: DiarySnapshot, 
                                         color = LocalPalette.current.muted,
                                         style = MaterialTheme.typography.bodySmall,
                                     )
+                                    it.exercises.forEachIndexed { exerciseIndex, exercise ->
+                                        Text(
+                                            "${exerciseIndex + 1}. ${exercise.name}",
+                                            color = LocalPalette.current.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
                                 }
                                 Row(
                                     Modifier.fillMaxWidth(),

@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "format:check": "prettier --check \"telegram-bot/src/**/*.mjs\" \"telegram-bot/test/**/*.mjs\" \"web/**/*.{js,mjs,cjs,jsx,ts,tsx,html,css,json}\""
+    "format:check": "prettier --check \"telegram-bot/src/**/*.mjs\" \"telegram-bot/test/**/*.mjs\""
   },
   "devDependencies": {
     "prettier": "3.10.1"

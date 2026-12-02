@@ -97,7 +97,10 @@ data class SessionExercise(
     val skipped: Boolean,
     val tracksLoad: Boolean,
     val sets: List<TrainingSet>,
-)
+) {
+    val isComplete: Boolean
+        get() = !skipped && sets.isNotEmpty() && sets.all { it.done && !it.skipped }
+}
 
 data class TrainingSession(
     val id: String,
@@ -211,6 +214,7 @@ class DiaryRepository(context: Context, databaseName: String = "reptrack.db") {
     fun deletePlan(id: String) = helper.deletePlan(id)
     fun setPlanInCycle(id: String, included: Boolean) = helper.setPlanInCycle(id, included)
     fun addExercise(planId: String, name: String) = helper.addExercise(planId, name)
+    internal fun addExercises(planId: String, names: List<String>) = helper.addExercises(planId, names)
     fun updateExercise(exercise: PlanExercise) = helper.updateExercise(exercise)
     fun moveExercise(id: String, planId: String, offset: Int) = helper.moveExercise(id, planId, offset)
     fun deleteExercise(id: String) = helper.deleteExercise(id)
@@ -2899,34 +2903,45 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
             db.endTransaction()
         }
     }
-    fun addExercise(planId: String, name: String) {
-        val trimmed = name.trim().take(80)
-        if (trimmed.isEmpty()) return
-        if (plans().none { it.id == planId }) return
-        val position = writableDatabase.rawQuery(
-            "SELECT COALESCE(MAX(position),-1)+1 FROM plan_exercises WHERE plan_id=?",
-            arrayOf(planId),
-        ).use {
-            it.moveToFirst()
-            it.getInt(0)
+    fun addExercise(planId: String, name: String) = addExercises(planId, listOf(name))
+
+    fun addExercises(planId: String, names: List<String>) {
+        val trimmedNames = names.map { it.trim().take(80) }.filter(String::isNotEmpty)
+        if (trimmedNames.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (plans().none { it.id == planId }) return
+            val firstPosition = db.rawQuery(
+                "SELECT COALESCE(MAX(position),-1)+1 FROM plan_exercises WHERE plan_id=?",
+                arrayOf(planId),
+            ).use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+            trimmedNames.forEachIndexed { index, trimmed ->
+                val tracksLoad = !(trimmed.contains("ходьба", true) || trimmed.contains("дорожка", true))
+                db.insertOrThrow(
+                    "plan_exercises",
+                    null,
+                    ContentValues().apply {
+                        put("id", UUID.randomUUID().toString())
+                        put("plan_id", planId)
+                        put("position", firstPosition + index)
+                        put("name", trimmed)
+                        put("planned_sets", 3)
+                        put("target_weight", "")
+                        put("target_reps", "")
+                        put("rest_seconds", 90)
+                        put("tracks_load", if (tracksLoad) 1 else 0)
+                    },
+                )
+            }
+            bumpPlanVersion(planId)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        val tracksLoad = !(trimmed.contains("ходьба", true) || trimmed.contains("дорожка", true))
-        writableDatabase.insertOrThrow(
-            "plan_exercises",
-            null,
-            ContentValues().apply {
-                put("id", UUID.randomUUID().toString())
-                put("plan_id", planId)
-                put("position", position)
-                put("name", trimmed)
-                put("planned_sets", 3)
-                put("target_weight", "")
-                put("target_reps", "")
-                put("rest_seconds", 90)
-                put("tracks_load", if (tracksLoad) 1 else 0)
-            },
-        )
-        bumpPlanVersion(planId)
     }
     fun updateExercise(exercise: PlanExercise) {
         val ownerId = activeOwnerId()

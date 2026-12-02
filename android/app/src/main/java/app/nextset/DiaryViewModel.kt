@@ -44,6 +44,7 @@ class DiaryViewModel(application: Application) : AndroidViewModel(application) {
     fun deletePlan(id: String) = mutate { repository.deletePlan(id) }
     fun setPlanInCycle(id: String, included: Boolean) = mutate { repository.setPlanInCycle(id, included) }
     fun addExercise(planId: String, name: String) = mutate { repository.addExercise(planId, name) }
+    internal fun addExercises(planId: String, names: List<String>) = mutate { repository.addExercises(planId, names) }
     fun updateExercise(exercise: PlanExercise) = mutate { repository.updateExercise(exercise) }
     fun moveExercise(id: String, planId: String, offset: Int) = mutate { repository.moveExercise(id, planId, offset) }
     fun deleteExercise(id: String) = mutate { repository.deleteExercise(id) }

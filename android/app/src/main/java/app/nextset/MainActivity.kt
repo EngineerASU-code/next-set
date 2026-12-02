@@ -18,6 +18,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -278,7 +280,7 @@ private fun NextSetApp(vm: DiaryViewModel) {
     var catalogQuery by rememberSaveable { mutableStateOf("") }
     var catalogMuscle by rememberSaveable { mutableStateOf<String?>(null) }
     var catalogTargetPlanId by rememberSaveable { mutableStateOf<String?>(null) }
-    var catalogSelectedNames by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var catalogSelectedNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var reportSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var tick by remember { mutableLongStateOf(0L) }
     fun goToOnboardingStep(step: Int) {
@@ -399,10 +401,10 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AdaptiveNextSetMark(Modifier.size(30.dp))
+                                    Image(painterResource(R.drawable.next_set_spotter), contentDescription = null, modifier = Modifier.size(30.dp).clip(CircleShape))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Rep", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                                    Text("Track", color = LocalPalette.current.secondary, fontWeight = FontWeight.Bold)
+                                    Text("Next ", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
+                                    Text("Set", color = LocalPalette.current.secondary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         },
@@ -582,16 +584,16 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                 onMuscleSelected = { catalogMuscle = it?.name },
                                 query = catalogQuery,
                                 onQueryChanged = { catalogQuery = it },
-                                selectedNames = catalogSelectedNames,
+                                selectedNames = catalogSelectedNames.toSet(),
                                 onToggleSelected = { name, selected ->
                                     catalogSelectedNames =
                                         if (selected) catalogSelectedNames + name else catalogSelectedNames - name
                                 },
                                 onOpenExercise = { openExercise(it) },
                                 onAddSelected = {
-                                    catalogTargetPlanId?.let { id -> catalogSelectedNames.forEach { name -> vm.addExercise(id, name) } }
+                                    catalogTargetPlanId?.let { id -> vm.addExercises(id, catalogSelectedNames) }
                                     catalogSelectedNames =
-                                        emptySet()
+                                        emptyList()
                                     catalogTargetPlanId = null
                                     catalogScreen = false
                                 },
@@ -602,7 +604,7 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                 "Зал" -> GymScreen(
                                     state, vm, Modifier.fillMaxSize(), onboardingStep, { confirm = it },
                                     openCatalog = { templateId ->
-                                        catalogSelectedNames = emptySet()
+                                        catalogSelectedNames = emptyList()
                                         catalogQuery = ""
                                         catalogMuscle = null
                                         catalogTargetPlanId = templateId
@@ -745,31 +747,6 @@ private fun FirstRunGuidePanel(step: Int, onNext: () -> Unit, onPrevious: () -> 
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp),
                 ) { Text(if (step == onboardingStory.lastIndex) "Начать" else "Далее") }
             }
-        }
-    }
-}
-
-@Composable
-private fun AdaptiveNextSetMark(modifier: Modifier = Modifier) {
-    val palette = LocalPalette.current
-    Box(
-        modifier.clip(CircleShape)
-            .background(if (palette.light) palette.surface else palette.background)
-            .border(1.dp, palette.secondary.copy(alpha = .8f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            "R",
-            color = palette.accent,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Black,
-        )
-        Canvas(Modifier.fillMaxSize()) {
-            val y = size.height * .7f
-            val stroke = size.minDimension * .07f
-            drawLine(palette.secondary, Offset(size.width * .14f, y), Offset(size.width * .86f, y), strokeWidth = stroke)
-            drawCircle(palette.secondary, stroke * 1.65f, Offset(size.width * .17f, y))
-            drawCircle(palette.secondary, stroke * 1.65f, Offset(size.width * .83f, y))
         }
     }
 }
@@ -1077,7 +1054,6 @@ private fun HomeScreen(
     var starting by remember { mutableStateOf(false) }
     var showRest by remember { mutableStateOf(false) }
     var showPlanHelp by remember { mutableStateOf(false) }
-    var showCalendar by rememberSaveable { mutableStateOf(true) }
     val weekCount = state.history.count { it.status == SessionStatus.COMPLETED && it.workoutDate() in today.minusDays(6)..today }
     val headline = when {
         active != null -> "Тренировка в процессе"
@@ -1164,12 +1140,12 @@ private fun HomeScreen(
             }
         }
         val names = state.plans.associate { it.id to it.name }
-        OutlinedButton(onClick = { showCalendar = !showCalendar }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (showCalendar) "Скрыть календарь тренировок ↑" else "Показать календарь тренировок ↓")
-        }
-        if (showCalendar) {
-            WorkoutCalendar(state.history, { day -> program?.workoutIdsOn(day)?.mapNotNull(names::get)?.joinToString(", ")?.takeIf { it.isNotEmpty() } })
-        }
+        WorkoutCalendar(
+            history = state.history,
+            scheduled = { day ->
+                program?.workoutIdsOn(day)?.mapNotNull(names::get)?.joinToString(", ")?.takeIf { it.isNotEmpty() }
+            },
+        )
         Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Рекорды", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1266,14 +1242,21 @@ private fun GymScreen(
             }
             session.exercises.forEach { exercise ->
                 var expanded by rememberSaveable(session.id, exercise.id) { mutableStateOf(exercise.position == 0) }
+                val complete = exercise.isComplete
                 Card(
                     modifier = Modifier.testTag("workout-exercise-card"),
                     border = BorderStroke(
                         1.dp,
-                        if (expanded) LocalPalette.current.accent else LocalPalette.current.muted.copy(alpha = 0.2f),
+                        if (complete) LocalPalette.current.secondary
+                        else if (expanded) LocalPalette.current.accent
+                        else LocalPalette.current.muted.copy(alpha = 0.2f),
                     ),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (expanded) LocalPalette.current.accent.copy(alpha = .06f) else LocalPalette.current.surface,
+                        containerColor = when {
+                            complete -> LocalPalette.current.secondary.copy(alpha = .14f)
+                            expanded -> LocalPalette.current.accent.copy(alpha = .06f)
+                            else -> LocalPalette.current.surface
+                        },
                     ),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1304,6 +1287,13 @@ private fun GymScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (complete) {
+                                    Text(
+                                        "✓ Выполнено",
+                                        color = LocalPalette.current.secondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                             }
                             val arrowColor = LocalPalette.current.muted
                             IconButton(
@@ -1342,15 +1332,6 @@ private fun GymScreen(
                                             exerciseActionsFor =
                                                 null
                                         })
-                                    }
-                                    DropdownMenu(expanded = replacementFor == exercise.id, onDismissRequest = { replacementFor = null }) {
-                                        state.plans.flatMap { it.exercises }.distinctBy { it.name }.forEach { option ->
-                                            DropdownMenuItem(text = { Text(option.name) }, onClick = {
-                                                vm.replaceExercise(exercise.id, option)
-                                                replacementFor =
-                                                    null
-                                            })
-                                        }
                                     }
                                 }
                             }
@@ -1423,7 +1404,7 @@ private fun GymScreen(
                                     }
                                 }
                                 exercise.sets.forEachIndexed { index, set ->
-                                    SetEditor(index, set, vm, exercise.tracksLoad, state.settings.weightUnit) { row ->
+                                    SetEditor(index, set, vm, exercise.tracksLoad, state.settings.weightUnit, exercise.name) { row ->
                                         scrollScope.launch {
                                             delay(250)
                                             repeat(2) {
@@ -1472,6 +1453,69 @@ private fun GymScreen(
                 )
             },
             confirmButton = { TextButton(onClick = { showCommentDialog = false }) { Text("Готово") } },
+        )
+    }
+    session?.exercises?.firstOrNull { it.id == replacementFor }?.let { exercise ->
+        val savedOptions = remember(state.plans) {
+            state.plans.flatMap { it.exercises }
+                .distinctBy { normalizeExerciseCatalogLabel(it.name) }
+        }
+        val group = exerciseCatalogEntryForName(exercise.name)?.primaryMuscles?.joinToString(" · ") { it.compactLabel }
+        val candidates = remember(exercise.name, savedOptions, state.settings.defaultRestSeconds) {
+            if (group == null) {
+                savedOptions.filterNot { normalizeExerciseCatalogLabel(it.name) == normalizeExerciseCatalogLabel(exercise.name) }
+                    .map { it to emptyList<String>() }
+            } else {
+                val byCatalogId = savedOptions.mapNotNull { option ->
+                    exerciseCatalogEntryForName(option.name)?.id?.let { it to option }
+                }.toMap()
+                exerciseCatalogReplacements(exercise.name).map { entry ->
+                    val option = byCatalogId[entry.id]?.copy(name = entry.name)
+                        ?: PlanExercise(entry.id, entry.name, restSeconds = state.settings.defaultRestSeconds)
+                    option to (entry.aliases + entry.equipment)
+                }
+            }
+        }
+        var search by rememberSaveable(exercise.id) { mutableStateOf("") }
+        val query = normalizeExerciseCatalogLabel(search)
+        val visible = remember(candidates, query) {
+            candidates.filter { (option, keywords) ->
+                normalizeExerciseCatalogLabel(option.name).contains(query) ||
+                    keywords.any { normalizeExerciseCatalogLabel(it).contains(query) }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { replacementFor = null },
+            title = { Text("Заменить упражнение") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(exercise.name, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        group?.let { "Основная нагрузка · $it" } ?: "Группа не указана · упражнения из шаблонов",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Поиск замены") },
+                        singleLine = true,
+                    )
+                    if (visible.isEmpty()) {
+                        Text("Подходящие упражнения не найдены")
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                            items(visible, key = { (option, _) -> option.id }) { (option, _) ->
+                                DropdownMenuItem(text = { Text(option.name) }, onClick = {
+                                    vm.replaceExercise(exercise.id, option)
+                                    replacementFor = null
+                                })
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { replacementFor = null }) { Text("Отмена") } },
         )
     }
 }
@@ -1778,7 +1822,7 @@ private fun ExerciseDetailScreen(
                                 Spacer(Modifier.width(48.dp))
                             }
                             activeExercise.sets.forEachIndexed { index, set ->
-                                SetEditor(index, set, vm, activeExercise.tracksLoad, state.settings.weightUnit)
+                                SetEditor(index, set, vm, activeExercise.tracksLoad, state.settings.weightUnit, activeExercise.name)
                             }
                             OutlinedButton(onClick = {
                                 vm.addSet(activeExercise.id)
@@ -2067,10 +2111,11 @@ private fun SetEditor(
     vm: DiaryViewModel,
     tracksLoad: Boolean,
     unit: WeightUnit,
+    exerciseName: String,
     onFieldFocused: ((LayoutCoordinates) -> Unit)? = null,
 ) {
     var weight by remember(set.id, set.weight, unit) { mutableStateOf(displayWeight(set.weight, unit)) }
-    var reps by remember(set.id) { mutableStateOf(set.reps) }
+    var reps by remember(set.id, exerciseName) { mutableStateOf(set.reps) }
     var menu by remember { mutableStateOf(false) }
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var rowCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }

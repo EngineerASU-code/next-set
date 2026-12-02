@@ -14,7 +14,6 @@
 | Android offline app | `android/app/src/main/java/app/reptrack/MainActivity.kt`: `MainActivity.onCreate()` starts the Compose UI; `RepTrackApp()` owns tab and screen routing. | Screens collect `DiaryViewModel` state and call its actions. `DiaryViewModel` exposes snapshots and forwards mutations to `DiaryRepository`. |
 | Android data and domain | `android/app/src/main/java/app/reptrack/DiaryRepository.kt` contains diary models and repository operations; storage is versioned SQLite via `SQLiteOpenHelper`. | `DiaryLogic.kt` and `DiaryAnalytics.kt` hold calculations; `VisualProgress.kt` renders progress from repository-backed state. `DiaryArchive.kt` handles backup/import, while `SecureExchange.kt` and `TelegramDelivery.kt` handle protected exchange and delivery files. |
 | Telegram relay | `telegram-bot/src/index.mjs`: Cloudflare Worker `fetch()` entry handles Telegram webhook requests, route registration, and delivery flows. | `telegram-bot/migrations/0001_init.sql` defines D1 tables; `telegram-bot/test/index.test.mjs` covers update and parsing behavior. This is an optional Stage 3 relay; the Android diary and local Stage 2 do not depend on it. Deployment requires owner-managed Cloudflare and Telegram configuration. |
-| Browser prototype | `web/index.html` is the prototype; `web/server.mjs` serves it locally. | `dist/index.html` is the documented static-hosting copy. This path is separate from Android packaging. |
 
 ## Tests and evidence
 
@@ -28,5 +27,4 @@
 ## Confidence and limits
 
 - **High:** Android UI → ViewModel → repository structure, SQLite-backed data boundary, archive/exchange files, and Telegram Worker entry point; supported by fresh Graphify results and repository READMEs.
-- **Medium:** Browser prototype and static-copy relationship; documented in the root README and confirmed by tracked paths, but not surfaced in Graphify's ranked code results.
 - Graphify is a structural aid, not deployment or runtime verification. The map does not claim that Cloudflare services are deployed. Untracked workspace assets and tools are outside the indexed commit.

@@ -246,11 +246,13 @@ export async function handleAppTelegram(update, env, call) {
   )
     return false;
   const chatId = String(chat.id);
-  const say = (text, buttons, target = chatId) =>
+  const say = (text, buttons, target = chatId, otherRows = []) =>
     call(env, "sendMessage", {
       chat_id: target,
       text,
-      ...(buttons ? { reply_markup: { inline_keyboard: [buttons] } } : {}),
+      ...(buttons
+        ? { reply_markup: { inline_keyboard: [buttons, ...otherRows] } }
+        : {}),
     });
   const name = displayName(user);
   const now = Date.now();
@@ -380,12 +382,33 @@ export async function handleAppTelegram(update, env, call) {
   }
   if (/^\/start(?:@\w+)?$/.test(message?.text ?? "")) {
     await say(
-      "Next Set Relay. Открой «Обмен» в Next Set, подключи Telegram и передай ссылку своему тренеру.",
+      "Привет! Я Страхующий из Next Set. Здесь спортсмен отправляет отчёты о тренировках, а тренер получает их в личном чате.",
       [
-        { text: "Мои связи", callback_data: "coach_list" },
-        { text: "Помощь", callback_data: "coach_help" },
+        { text: "Подключить тренера", callback_data: "coach_connect" },
+      ],
+      chatId,
+      [
+        [{ text: "Отправить тренировку", callback_data: "coach_workout" }],
+        [
+          { text: "Мои связи", callback_data: "coach_list" },
+          { text: "Как подключиться", callback_data: "coach_help" },
+        ],
       ],
     );
+    return true;
+  }
+  const guide =
+    callbackData === "coach_connect" ||
+    /^\/connect(?:@\w+)?$/.test(message?.text ?? "")
+      ? "В Next Set открой «Обмен» → «Подключить Telegram». Когда Telegram подключён, нажми «Передать ID тренеру» и поделись ссылкой. После того как тренер примет приглашение, подтверди связь в этом чате."
+      : callbackData === "coach_workout" ||
+          /^\/workout(?:@\w+)?$/.test(message?.text ?? "")
+        ? "В Next Set открой «Обмен» → «Отправить тренировку», выбери завершённую тренировку и нажми «Отправить тренеру». Бот доставит тренеру PDF и архив тренировки."
+        : null;
+  if (guide) {
+    if (callback)
+      await call(env, "answerCallbackQuery", { callback_query_id: callback.id });
+    await say(guide);
     return true;
   }
   if (callbackData === "coach_help") {
