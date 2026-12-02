@@ -44,22 +44,22 @@ D1 хранит отделённые хеши одноразового кода 
 
 ## Первое развёртывание
 
-Инструкции этого раздела предназначены для staging ресурсов. Не подставляйте production bot token или D1 ID; для проверки создайте отдельного тестового бота через `@BotFather`, отдельную D1 базу и Worker `reptrack-telegram-relay-staging`. Развёртывание и webhook вручную запускает владелец ресурсов после заполнения staging ID ниже.
+Инструкции этого раздела предназначены для staging ресурсов. Не подставляйте production bot token или D1 ID; для проверки создайте отдельного тестового бота через `@BotFather`, отдельную D1 базу и Worker для staging. Развёртывание и webhook вручную запускает владелец ресурсов после заполнения staging ID ниже.
 
 В PowerShell из `telegram-bot/`:
 
 1. Создайте D1 базу:
 
    ```powershell
-   npx wrangler d1 create reptrack-telegram-relay-staging
+   npx wrangler d1 create next-set-telegram-db-staging
    ```
 
-   Скопируйте выданный `database_id` в секцию `[env.staging]` файла `wrangler.toml`, заменив `REPLACE_WITH_STAGING_D1_DATABASE_ID`. Не меняйте ID базы по умолчанию для основной среды.
+   В секции `[[env.staging.d1_databases]]` файла `wrangler.toml` укажите имя созданной базы в `database_name` и выданный ID в `database_id`. Настройки основной среды оставьте прежними.
 
 2. Примените схему и сохраните Telegram токен как секрет Worker:
 
    ```powershell
-   npx wrangler d1 execute reptrack-telegram-relay-staging --remote --file=migrations/0001_init.sql --env staging
+   npx wrangler d1 execute DB --remote --file=migrations/0001_init.sql --env staging
    npx wrangler secret put BOT_TOKEN --env staging
    npx wrangler secret put WEBHOOK_SECRET --env staging
    ```

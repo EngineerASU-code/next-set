@@ -229,11 +229,11 @@ test(
       [
         {
           chatId: "33",
-          name: "RepTrack-7f46cd55-99a3-4a4e-95e1-bff88030c790.pdf",
+          name: "Next-Set-7f46cd55-99a3-4a4e-95e1-bff88030c790.pdf",
         },
         {
           chatId: "33",
-          name: "RepTrack-7f46cd55-99a3-4a4e-95e1-bff88030c790.rptworkouts",
+          name: "Next-Set-7f46cd55-99a3-4a4e-95e1-bff88030c790.rptworkouts",
         },
       ],
     );

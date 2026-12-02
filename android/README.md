@@ -69,7 +69,7 @@ $env:ANDROID_HOME = '<путь к Android SDK>'
 Для миграции SQLite и импорта/восстановления на подключённом эмуляторе:
 
 ```powershell
-.\gradlew.bat :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.reptrack.DiaryRepositoryInstrumentedTest
+.\gradlew.bat :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.nextset.DiaryRepositoryInstrumentedTest
 ```
 
 В разделе **План → Выбрать готовую тренировку** доступны десять редактируемых пресетов. Каждый добавляется отдельно. Их структура основана на рекомендациях ACSM, начальной тренировке ACE и схеме A/B Stronglifts. [ACSM](https://acsm.org/resistance-training-guidelines-update-2026/) · [ACE](https://www.acefitness.org/resources/pros/expert-articles/5047/strength-training-workout-for-beginners/) · [Stronglifts](https://stronglifts.com/stronglifts-5x5/workout-program/)
@@ -77,7 +77,7 @@ $env:ANDROID_HOME = '<путь к Android SDK>'
 Синтетические профили доступны инструментальным тестам. Чтобы создать тестовый набор на эмуляторе:
 
 ```powershell
-.\gradlew.bat :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.reptrack.ManualPreviewSeedTest
+.\gradlew.bat :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.nextset.ManualPreviewSeedTest
 ```
 
 Инструментальный тест использует ту же фикстуру и проверяет, что записи остаются в отдельном профиле.

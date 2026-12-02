@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
-    <file name="src/main/java/app/reptrack/DiaryRepository.kt">
+    <file name="src/main/java/app/nextset/DiaryRepository.kt">
         <error line="83" column="28" source="standard:class-signature" />
         <error line="83" column="44" source="standard:class-signature" />
         <error line="83" column="62" source="standard:class-signature" />
@@ -3348,7 +3348,7 @@
         <error line="1353" column="21" source="standard:statement-wrapping" />
         <error line="1353" column="41" source="standard:statement-wrapping" />
     </file>
-    <file name="src/main/java/app/reptrack/DiaryViewModel.kt">
+    <file name="src/main/java/app/nextset/DiaryViewModel.kt">
         <error line="17" column="12" source="standard:statement-wrapping" />
         <error line="17" column="22" source="standard:statement-wrapping" />
         <error line="57" column="33" source="standard:parameter-list-wrapping" />
@@ -3552,7 +3552,7 @@
         <error line="142" column="51" source="standard:statement-wrapping" />
         <error line="142" column="70" source="standard:statement-wrapping" />
     </file>
-    <file name="src/main/java/app/reptrack/MainActivity.kt">
+    <file name="src/main/java/app/nextset/MainActivity.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="9" column="1" source="standard:no-wildcard-imports" />
         <error line="19" column="1" source="standard:no-unused-imports" />
@@ -8236,7 +8236,7 @@
         <error line="1829" column="157" source="standard:argument-list-wrapping" />
         <error line="1829" column="160" source="standard:argument-list-wrapping" />
     </file>
-    <file name="src/main/java/app/reptrack/SourceWorkoutReports.kt">
+    <file name="src/main/java/app/nextset/SourceWorkoutReports.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="34" column="59" source="standard:argument-list-wrapping" />
         <error line="34" column="62" source="standard:argument-list-wrapping" />

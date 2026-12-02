@@ -227,8 +227,8 @@ export async function handleAppTelegram(update, env, call) {
       .run();
     await say(
       result.meta.changes
-        ? "Telegram подключён. Вернись в RepTrack и обнови статус."
-        : "Ссылка истекла. Создай новую в RepTrack.",
+        ? "Telegram подключён. Вернись в Next Set и обнови статус."
+        : "Ссылка истекла. Создай новую в Next Set.",
     );
     return true;
   }
@@ -303,7 +303,7 @@ export async function handleAppTelegram(update, env, call) {
       if (!row) await say("Приглашение больше недоступно.");
       else {
         await say(
-          "Тренер подключён. Теперь можно отправлять тренировки из RepTrack.",
+          "Тренер подключён. Теперь можно отправлять тренировки из Next Set.",
         );
         await say(
           row.athlete_name +
@@ -328,7 +328,7 @@ export async function handleAppTelegram(update, env, call) {
     await say(deleted ? "Связь отключена." : "Связь уже отключена.");
     if (deleted)
       await say(
-        "Связь RepTrack отключена.",
+        "Связь Next Set отключена.",
         null,
         deleted.athlete_chat === chatId
           ? deleted.trainer_chat
@@ -338,7 +338,7 @@ export async function handleAppTelegram(update, env, call) {
   }
   if (/^\/start(?:@\w+)?$/.test(message?.text ?? "")) {
     await say(
-      "RepTrack Relay. Открой «Обмен» в RepTrack, подключи Telegram и передай ссылку своему тренеру.",
+      "Next Set Relay. Открой «Обмен» в Next Set, подключи Telegram и передай ссылку своему тренеру.",
       [
         { text: "Мои связи", callback_data: "coach_list" },
         { text: "Помощь", callback_data: "coach_help" },
@@ -349,7 +349,7 @@ export async function handleAppTelegram(update, env, call) {
   if (callbackData === "coach_help") {
     await call(env, "answerCallbackQuery", { callback_query_id: callback.id });
     await say(
-      "В RepTrack открой «Обмен», подключи Telegram и нажми «Передать ID тренеру». Когда оба подтвердят связь, выбери тренировку и отправь файл в этот чат. /status — ранее настроенные маршруты.",
+      "В Next Set открой «Обмен», подключи Telegram и нажми «Передать ID тренеру». Когда оба подтвердят связь, выбери тренировку и отправь файл в этот чат. /status — ранее настроенные маршруты.",
     );
     return true;
   }
@@ -459,7 +459,7 @@ export async function forwardDirectDelivery(
     .bind(chatId)
     .first();
   if (!route) {
-    await sendMessage(env, chatId, "Сначала подключи тренера из RepTrack.");
+    await sendMessage(env, chatId, "Сначала подключи тренера из Next Set.");
     return { status: "not_connected" };
   }
   if (route.route_id !== report.routeId) {
@@ -528,7 +528,7 @@ export async function forwardDirectDelivery(
         env,
         route.trainer_chat,
         report.pdf,
-        "RepTrack-" + report.id + ".pdf",
+        "Next-Set-" + report.id + ".pdf",
         "application/pdf",
         "Новая тренировка · " + route.athlete_name + " · " + date,
       );
@@ -539,9 +539,9 @@ export async function forwardDirectDelivery(
       env,
       route.trainer_chat,
       report.archive,
-      "RepTrack-" + report.id + ".rptworkouts",
+      "Next-Set-" + report.id + ".rptworkouts",
       "application/octet-stream",
-      "Файл тренировки для загрузки в RepTrack.",
+      "Файл тренировки для загрузки в Next Set.",
     );
     await saveStage(2);
   } finally {

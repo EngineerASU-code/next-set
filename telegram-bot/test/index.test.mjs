@@ -342,14 +342,14 @@ test("ambiguous sendDocument success is retried at least once and can duplicate 
     assert.equal((await request()).status, 200);
     assert.equal(forwards.get(packageId).status, "DONE");
     assert.deepEqual(documentAttempts, [
-      `RepTrack-${sessionId}.pdf`,
-      `RepTrack-${packageId}.rptresult`,
-      `RepTrack-${packageId}.rptresult`,
+      `Next-Set-${sessionId}.pdf`,
+      `Next-Set-${packageId}.rptresult`,
+      `Next-Set-${packageId}.rptresult`,
     ]);
     assert.deepEqual(acceptedDocuments, [
-      `RepTrack-${sessionId}.pdf`,
-      `RepTrack-${packageId}.rptresult`,
-      `RepTrack-${packageId}.rptresult`,
+      `Next-Set-${sessionId}.pdf`,
+      `Next-Set-${packageId}.rptresult`,
+      `Next-Set-${packageId}.rptresult`,
     ]);
   } finally {
     globalThis.fetch = originalFetch;

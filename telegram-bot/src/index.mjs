@@ -245,7 +245,7 @@ async function handleUpdate(update, env) {
   const chatId = String(message.chat?.id ?? "");
   if (!chatId || message.chat?.type !== "private") {
     if (chatId)
-      await sendMessage(env, chatId, "Используй RepTrack-бота в личном чате.");
+      await sendMessage(env, chatId, "Используй Next-Set-бота в личном чате.");
     return;
   }
   const text = typeof message.text === "string" ? message.text.trim() : "";
@@ -255,13 +255,13 @@ async function handleUpdate(update, env) {
     return sendMessage(
       env,
       chatId,
-      "RepTrack Relay.\n\nОткрой Обмен в RepTrack, подключи Telegram и поделись приглашением с тренером. /connections показывает новые связи.\n\nДля ранее настроенного маршрута в приложении открой Настройки → Защищённый обмен и отправь в этот чат файл регистрации каждой связи. Оба участника должны сделать это со своих устройств. После подтверждения бот сможет пересылать отчёты и программы.\n\n/help — помощь\n/status — состояние связей\n/disconnect ID — отключить одну связь\n/disconnect — отключить все связи этого чата",
+      "Next Set Relay.\n\nОткрой Обмен в Next Set, подключи Telegram и поделись приглашением с тренером. /connections показывает новые связи.\n\nДля ранее настроенного маршрута в приложении открой Настройки → Защищённый обмен и отправь в этот чат файл регистрации каждой связи. Оба участника должны сделать это со своих устройств. После подтверждения бот сможет пересылать отчёты и программы.\n\n/help — помощь\n/status — состояние связей\n/disconnect ID — отключить одну связь\n/disconnect — отключить все связи этого чата",
     );
   if (command === "/help")
     return sendMessage(
       env,
       chatId,
-      "В новом обмене подключи Telegram из RepTrack и отправь тренеру ссылку-приглашение. После подтверждения выбери тренировку в приложении и отправь её сюда. /connections — список новых связей.\n\nДля ранее настроенного маршрута открой бота и нажми Start. Затем в RepTrack отправь сюда файл «Подключить эту связь к Telegram-боту» с обоих устройств. После сообщения «Связь активна» подопечный сможет завершить тренировку и отправить читаемый PDF и зашифрованный пакет импорта. Тренер также может отправить зашифрованный .rptprogram.\n\n/status показывает ID и отпечаток маршрута. /disconnect ID удаляет указанный маршрут, /disconnect без ID отключает все маршруты этого Telegram-чата. Локальная криптографическая связь в приложении от этого не меняется.",
+      "В новом обмене подключи Telegram из Next Set и отправь тренеру ссылку-приглашение. После подтверждения выбери тренировку в приложении и отправь её сюда. /connections — список новых связей.\n\nДля ранее настроенного маршрута открой бота и нажми Start. Затем в Next Set отправь сюда файл «Подключить эту связь к Telegram-боту» с обоих устройств. После сообщения «Связь активна» подопечный сможет завершить тренировку и отправить читаемый PDF и зашифрованный пакет импорта. Тренер также может отправить зашифрованный .rptprogram.\n\n/status показывает ID и отпечаток маршрута. /disconnect ID удаляет указанный маршрут, /disconnect без ID отключает все маршруты этого Telegram-чата. Локальная криптографическая связь в приложении от этого не меняется.",
     );
   if (command === "/status") {
     const result = await env.DB.prepare(
@@ -331,7 +331,7 @@ async function handleUpdate(update, env) {
         return sendMessage(
           env,
           chatId,
-          "Файл тренировки повреждён. Подготовь его заново в RepTrack.",
+          "Файл тренировки повреждён. Подготовь его заново в Next Set.",
         );
       }
       return forwardDirectDelivery(
@@ -350,7 +350,7 @@ async function handleUpdate(update, env) {
         return sendMessage(
           env,
           chatId,
-          "Файл регистрации повреждён или не является файлом RepTrack.",
+          "Файл регистрации повреждён или не является файлом Next Set.",
         );
       }
       return registerRoute(env, chatId, registration);
@@ -380,7 +380,7 @@ async function handleUpdate(update, env) {
     return sendMessage(
       env,
       chatId,
-      "Нужен файл регистрации, отчёт или программа из RepTrack. Напиши /help для инструкции.",
+      "Нужен файл регистрации, отчёт или программа из Next Set. Напиши /help для инструкции.",
     );
 }
 
@@ -486,12 +486,12 @@ async function registerRoute(env, chatId, registration) {
     sendMessage(
       env,
       trainer.chat_id,
-      "Связь RepTrack с подопечным подключена к Telegram-боту. Бот может видеть PDF-отчёты; зашифрованные пакеты импорта он не расшифровывает.",
+      "Связь Next Set с подопечным подключена к Telegram-боту. Бот может видеть PDF-отчёты; зашифрованные пакеты импорта он не расшифровывает.",
     ),
     sendMessage(
       env,
       trainee.chat_id,
-      "Связь RepTrack с тренером подключена к Telegram-боту. Отправить результат можно при завершении тренировки.",
+      "Связь Next Set с тренером подключена к Telegram-боту. Отправить результат можно при завершении тренировки.",
     ),
   ]);
 }
@@ -530,13 +530,13 @@ async function deliverWorkout(env, senderChatId, message, delivery) {
     dateStyle: "medium",
     timeStyle: "short",
   });
-  const caption = `${firstName} завершил тренировку «${cleanText(delivery.planName, 80)}».\n${date} · ${delivery.exerciseCount} упражнений · ${delivery.completedWorkSets} рабочих подходов.\nЭто читаемый отчёт. Следующим файлом придёт зашифрованный пакет для импорта в RepTrack.`;
+  const caption = `${firstName} завершил тренировку «${cleanText(delivery.planName, 80)}».\n${date} · ${delivery.exerciseCount} упражнений · ${delivery.completedWorkSets} рабочих подходов.\nЭто читаемый отчёт. Следующим файлом придёт зашифрованный пакет для импорта в Next Set.`;
   if (status === "RECEIVED") {
     await sendDocument(
       env,
       route.trainer_chat_id,
       delivery.reportPdf,
-      `RepTrack-${delivery.sessionId}.pdf`,
+      `Next-Set-${delivery.sessionId}.pdf`,
       "application/pdf",
       caption,
     );
@@ -550,9 +550,9 @@ async function deliverWorkout(env, senderChatId, message, delivery) {
     env,
     route.trainer_chat_id,
     delivery.resultPackage,
-    `RepTrack-${delivery.packageId}.rptresult`,
+    `Next-Set-${delivery.packageId}.rptresult`,
     "application/vnd.reptrack.result",
-    "Зашифрованный пакет импорта. Открой файл в RepTrack и подтверди импорт после просмотра.",
+    "Зашифрованный пакет импорта. Открой файл в Next Set и подтверди импорт после просмотра.",
   );
   await env.DB.prepare(
     "UPDATE telegram_forwards SET status='DONE',updated_at=? WHERE package_id=?",
@@ -567,7 +567,7 @@ async function deliverWorkout(env, senderChatId, message, delivery) {
   await sendMessage(
     env,
     senderChatId,
-    "Отчёт передан тренеру: PDF и зашифрованный пакет импорта отправлены. Это подтверждает доставку в чат, но не импорт в RepTrack.",
+    "Отчёт передан тренеру: PDF и зашифрованный пакет импорта отправлены. Это подтверждает доставку в чат, но не импорт в Next Set.",
   );
 }
 
@@ -604,9 +604,9 @@ async function deliverProgram(env, senderChatId, bytes, header) {
     env,
     route.trainee_chat_id,
     bytes,
-    `RepTrack-${header.packageId}.rptprogram`,
+    `Next-Set-${header.packageId}.rptprogram`,
     "application/vnd.reptrack.program",
-    `Тренер отправил зашифрованную программу, версия ${header.programVersion}. Открой файл в RepTrack, чтобы посмотреть изменения и решить, принимать ли их.`,
+    `Тренер отправил зашифрованную программу, версия ${header.programVersion}. Открой файл в Next Set, чтобы посмотреть изменения и решить, принимать ли их.`,
   );
   await env.DB.prepare(
     "UPDATE telegram_forwards SET status='DONE',updated_at=? WHERE package_id=?",
@@ -715,12 +715,12 @@ async function disconnectChat(env, chatId, linkPrefix) {
     await sendMessage(
       env,
       chatId,
-      `Маршрут ${route.link_id.slice(0, 8)} отключён. Криптографическая связь RepTrack не изменена.`,
+      `Маршрут ${route.link_id.slice(0, 8)} отключён. Криптографическая связь Next Set не изменена.`,
     );
     await sendMessage(
       env,
       peer,
-      "Второй участник отключил этот Telegram-маршрут. Криптографическая связь RepTrack не была изменена.",
+      "Второй участник отключил этот Telegram-маршрут. Криптографическая связь Next Set не была изменена.",
     );
     return;
   }
@@ -747,14 +747,14 @@ async function disconnectChat(env, chatId, linkPrefix) {
   await sendMessage(
     env,
     chatId,
-    "Пересылка этого Telegram-чата отключена. Связь в RepTrack и уже доставленные файлы не изменены.",
+    "Пересылка этого Telegram-чата отключена. Связь в Next Set и уже доставленные файлы не изменены.",
   );
   await Promise.all(
     peers.map((peer) =>
       sendMessage(
         env,
         peer,
-        "Второй участник отключил маршрут Telegram. Криптографическая связь RepTrack не была изменена.",
+        "Второй участник отключил маршрут Telegram. Криптографическая связь Next Set не была изменена.",
       ),
     ),
   );
