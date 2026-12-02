@@ -55,7 +55,7 @@ internal fun encodeDiaryArchive(
     assignments: List<ProgramAssignment>,
     acceptedIncoming: List<ArchivedIncomingProgram> = emptyList(),
 ): ByteArray = JSONObject()
-    .put("format", "reptrack-backup")
+    .put("format", "next-set-backup")
     .put("version", 5)
     .put("activeProfileId", activeProfileId)
     .put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
@@ -76,7 +76,9 @@ internal fun encodeDiaryArchive(
 internal fun decodeDiaryArchive(json: ByteArray): ArchivedDiary {
     val root = JSONObject(json.toString(Charsets.UTF_8))
     val version = root.optInt("version")
-    require(root.optString("format") == "reptrack-backup" && version in 1..5) { "Неизвестная версия резервной копии" }
+    require(root.optString("format") in setOf("next-set-backup", "reptrack-backup") && version in 1..5) {
+        "Неизвестная версия резервной копии"
+    }
     val plans = root.requireArray("plans").toObjects(::parsePlan, max = 500)
     val sessions = root.requireArray("sessions").toObjects(::parseSession, max = 20_000)
     val profiles = if (version == 1) {
@@ -173,14 +175,16 @@ private fun parseArchivedIncoming(json: JSONObject): ArchivedIncomingProgram {
 }
 
 internal fun encodePlanExport(plans: List<TrainingPlan>): ByteArray = JSONObject()
-    .put("format", "reptrack-plans")
+    .put("format", "next-set-plans")
     .put("version", 2)
     .put("plans", JSONArray().apply { plans.forEach { put(it.toJson()) } })
     .toString().toByteArray(Charsets.UTF_8)
 
 internal fun decodePlanExport(json: ByteArray): List<TrainingPlan> {
     val root = JSONObject(json.toString(Charsets.UTF_8))
-    require(root.optString("format") == "reptrack-plans" && root.optInt("version") in 1..2) { "Файл не является экспортом планов Next Set" }
+    require(root.optString("format") in setOf("next-set-plans", "reptrack-plans") && root.optInt("version") in 1..2) {
+        "Файл не является экспортом планов Next Set"
+    }
     val plans = root.requireArray("plans").toObjects(::parsePlan, max = 500)
     require(
         plans.map { it.id }.distinct().size == plans.size &&
@@ -211,7 +215,7 @@ private fun encodeResultExportPayload(sessions: List<TrainingSession>, author: R
         require(it.displayName.isNotBlank() && it.displayName.length <= 64) { "Некорректное имя автора отчёта" }
         require(it.publicId.isValidPublicId()) { "Некорректный публичный ID автора отчёта" }
     }
-    val root = JSONObject().put("format", "reptrack-results").put("version", if (author == null) 1 else 2)
+    val root = JSONObject().put("format", "next-set-results").put("version", if (author == null) 1 else 2)
         .put("sessions", JSONArray().apply { sessions.forEach { put(it.toJson()) } })
     if (author !=
         null
@@ -230,7 +234,7 @@ internal fun decodeResultExportEnvelope(bytes: ByteArray): DecodedResultExport {
     require(bytes.size in 1..maxExchangePayloadBytes) { "Отчёт слишком большой или пустой" }
     val root = JSONObject(bytes.toString(Charsets.UTF_8))
     val version = root.optInt("version")
-    require(root.optString("format") == "reptrack-results" && version in 1..2) { "Неизвестный формат отчёта" }
+    require(root.optString("format") in setOf("next-set-results", "reptrack-results") && version in 1..2) { "Неизвестный формат отчёта" }
     val sessions = root.requireArray("sessions").toObjects(::parseSession, max = 20_000)
     require(sessions.isNotEmpty()) { "Отчёт не содержит тренировок" }
     require(

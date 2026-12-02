@@ -1,6 +1,7 @@
 package app.nextset
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -16,8 +17,8 @@ internal object WorkoutReportPdf {
     private const val pageHeight = 842
     private const val margin = 38f
     private const val pageBottom = 786f
-    private const val tableHeaderHeight = 27f
-    private const val tableRowMinHeight = 30f
+    private const val tableHeaderHeight = 21f
+    private const val tableRowMinHeight = 19f
 
     private val inkColor = 0xff211c31.toInt()
     private val mutedColor = 0xff686276.toInt()
@@ -48,36 +49,52 @@ internal object WorkoutReportPdf {
         lateinit var page: PdfDocument.Page
 
         fun drawHeader(canvas: Canvas, continuation: Boolean) {
-            val headerHeight = if (continuation) 66f else 120f
+            val headerHeight = if (continuation) 55f else 70f
             canvas.drawRect(0f, 0f, pageWidth.toFloat(), headerHeight, fill(brandColor))
             canvas.drawRect(0f, headerHeight - 4f, pageWidth.toFloat(), headerHeight, fill(headerAccentColor))
             if (continuation) {
-                canvas.drawText("Next Set", margin, 29f, paint(13f, bold = true, color = -1))
-                canvas.drawText("Отчёт тренировки · продолжение", margin, 49f, paint(9f, color = accentLightColor))
-                canvas.drawText(pageNumber.toString(), pageWidth - margin, 29f, paint(9f, bold = true, color = -1).apply {
-                    textAlign = Paint.Align.RIGHT
-                })
+                canvas.drawText("Next Set", margin, 23f, paint(13f, bold = true, color = -1))
+                canvas.drawText("Отчёт тренировки · продолжение", margin, 40f, paint(9f, color = accentLightColor))
+                canvas.drawText(
+                    pageNumber.toString(),
+                    pageWidth - margin,
+                    23f,
+                    paint(9f, bold = true, color = -1).apply {
+                        textAlign = Paint.Align.RIGHT
+                    },
+                )
             } else {
-                canvas.drawText("Next Set", margin, 35f, paint(15f, bold = true, color = -1))
-                canvas.drawText("ТРЕНИРОВОЧНЫЙ ОТЧЁТ", margin, 57f, paint(8.5f, bold = true, color = accentLightColor))
-                canvas.drawText("Тренировка завершена", margin, 92f, paint(22f, bold = true, color = -1))
+                canvas.drawText("Next Set", margin, 28f, paint(16f, bold = true, color = -1))
+                canvas.drawText("Отчёт тренировки", margin, 51f, paint(16f, bold = true, color = accentLightColor))
             }
         }
 
         fun startPage() {
             pageNumber++
             page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+            page.canvas.drawColor(Color.WHITE)
             drawHeader(page.canvas, continuation = pageNumber > 1)
-            y = if (pageNumber == 1) 142f else 88f
+            y = if (pageNumber == 1) 83f else 67f
         }
 
         fun finishPage() {
             val footerPaint = paint(8f, color = mutedColor)
-            page.canvas.drawLine(margin, 804f, pageWidth - margin, 804f, fill(borderColor).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 0.8f
-            })
-            page.canvas.drawText("Next Set · ${session.planName.ellipsized(footerPaint, pageWidth - margin * 2 - 60f)}", margin, 823f, footerPaint)
+            page.canvas.drawLine(
+                margin,
+                804f,
+                pageWidth - margin,
+                804f,
+                fill(borderColor).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.8f
+                },
+            )
+            page.canvas.drawText(
+                "Next Set · ${session.planName.ellipsized(footerPaint, pageWidth - margin * 2 - 60f)}",
+                margin,
+                823f,
+                footerPaint,
+            )
             page.canvas.drawText("$pageNumber", pageWidth - margin, 823f, footerPaint.apply { textAlign = Paint.Align.RIGHT })
             document.finishPage(page)
         }
@@ -101,56 +118,70 @@ internal object WorkoutReportPdf {
             y += extraGap
         }
 
+        fun weightLabel(kilograms: Double): String {
+            val displayed = fromKilograms(kilograms, unit)
+            val number = if (displayed % 1.0 == 0.0) {
+                displayed.toLong().toString()
+            } else {
+                String.format(Locale.US, "%.2f", displayed).trimEnd('0').trimEnd('.')
+            }
+            return "$number ${if (unit == WeightUnit.KG) "кг" else "lb"}"
+        }
+
         fun drawStatCards() {
             val gap = 9f
-            val cardWidth = (pageWidth - margin * 2 - gap * 2) / 3f
-            val cardHeight = 66f
-            ensureSpace(cardHeight + 12f)
-            val duration = ((endedAt - session.startedAt).coerceAtLeast(0) / 60_000L)
-            val stats = listOf(
-                "ДЛИТЕЛЬНОСТЬ" to "$duration мин",
-                "УПРАЖНЕНИЯ" to session.exercises.size.toString(),
-                "РАБОЧИЕ ПОДХОДЫ" to session.completedSets.toString(),
-            )
+            val cardHeight = 42f
+            ensureSpace(cardHeight + 8f)
+            val duration = (endedAt - session.startedAt).coerceAtLeast(0) / 60_000L
+            val stats = buildList {
+                add("ДЛИТЕЛЬНОСТЬ" to "$duration мин")
+                add("УПРАЖНЕНИЯ" to session.exercises.size.toString())
+                add("РАБОЧИЕ ПОДХОДЫ" to session.completedSets.toString())
+                session.maxWeightKg?.let { add("ЛУЧШИЙ РАБОЧИЙ ВЕС" to weightLabel(it)) }
+            }
+            val cardWidth = (pageWidth - margin * 2 - gap * (stats.size - 1)) / stats.size
             stats.forEachIndexed { index, (label, value) ->
                 val left = margin + index * (cardWidth + gap)
                 val rect = RectF(left, y, left + cardWidth, y + cardHeight)
                 page.canvas.drawRoundRect(rect, 10f, 10f, fill(surfaceColor))
-                page.canvas.drawText(label, left + 10f, y + 20f, smallLabel)
+                page.canvas.drawText(label, left + 10f, y + 14f, smallLabel)
                 val valuePaint = paint(16f, bold = true, color = inkColor)
-                page.canvas.drawText(value.ellipsized(valuePaint, cardWidth - 20f), left + 10f, y + 48f, valuePaint)
+                page.canvas.drawText(value.ellipsized(valuePaint, cardWidth - 20f), left + 10f, y + 33f, valuePaint)
             }
-            y += cardHeight + 15f
+            y += cardHeight + 8f
         }
 
         fun drawSessionDetails() {
             val availableWidth = pageWidth - margin * 2
             val namePaint = paint(11f, bold = true, color = inkColor)
             val nameLines = wrapText(profileName.ifBlank { "Next Set" }, namePaint, availableWidth - 24f)
-            val cardHeight = 70f + (nameLines.size - 1).coerceAtLeast(0) * 14f
+            val cardHeight = 50f + (nameLines.size - 1).coerceAtLeast(0) * 14f
             ensureSpace(cardHeight + 12f)
             page.canvas.drawRoundRect(RectF(margin, y, pageWidth - margin, y + cardHeight), 10f, 10f, fill(surfaceColor))
-            page.canvas.drawText("СПОРТСМЕН", margin + 12f, y + 17f, smallLabel)
+            page.canvas.drawText("СПОРТСМЕН", margin + 12f, y + 12f, smallLabel)
             nameLines.forEachIndexed { index, line ->
-                page.canvas.drawText(line, margin + 12f, y + 34f + index * 13f, namePaint)
+                page.canvas.drawText(line, margin + 12f, y + 25f + index * 13f, namePaint)
             }
-            val dateY = y + 51f + (nameLines.size - 1).coerceAtLeast(0) * 13f
+            val dateY = y + 35f + (nameLines.size - 1).coerceAtLeast(0) * 13f
             val halfWidth = (availableWidth - 24f) / 2f
             val detailLabel = paint(7.5f, color = mutedColor)
             val datePaint = paint(8.5f, color = inkColor)
             page.canvas.drawText("НАЧАЛО", margin + 12f, dateY, detailLabel)
             page.canvas.drawText("ЗАВЕРШЕНИЕ", margin + 12f + halfWidth, dateY, detailLabel)
-            val dateValueY = dateY + 12f
-            page.canvas.drawText(dateFormat.format(Date(session.startedAt)).ellipsized(datePaint, halfWidth - 8f), margin + 12f, dateValueY, datePaint)
-            page.canvas.drawText(dateFormat.format(Date(endedAt)).ellipsized(datePaint, halfWidth - 8f), margin + 12f + halfWidth, dateValueY, datePaint)
-            y += cardHeight + 14f
-        }
-
-        fun weightLabel(kilograms: Double): String {
-            val displayed = fromKilograms(kilograms, unit)
-            val number = if (displayed % 1.0 == 0.0) displayed.toLong().toString()
-            else String.format(Locale.US, "%.2f", displayed).trimEnd('0').trimEnd('.')
-            return "$number ${if (unit == WeightUnit.KG) "кг" else "lb"}"
+            val dateValueY = dateY + 10f
+            page.canvas.drawText(
+                dateFormat.format(Date(session.startedAt)).ellipsized(datePaint, halfWidth - 8f),
+                margin + 12f,
+                dateValueY,
+                datePaint,
+            )
+            page.canvas.drawText(
+                dateFormat.format(Date(endedAt)).ellipsized(datePaint, halfWidth - 8f),
+                margin + 12f + halfWidth,
+                dateValueY,
+                datePaint,
+            )
+            y += cardHeight + 8f
         }
 
         fun drawTableHeader() {
@@ -159,7 +190,7 @@ internal object WorkoutReportPdf {
             val headers = listOf("№", "ТИП", "ВЕС", "ПОВТОРЫ", "СТАТУС")
             var left = margin
             headers.forEachIndexed { index, label ->
-                page.canvas.drawText(label, left + 7f, y + 17.5f, tableHeaderText)
+                page.canvas.drawText(label, left + 7f, y + 14f, tableHeaderText)
                 left += tableWidths[index]
             }
             y += height
@@ -177,16 +208,6 @@ internal object WorkoutReportPdf {
             drawSessionDetails()
             drawStatCards()
 
-            session.maxWeightKg?.let {
-                val text = "ЛУЧШИЙ РАБОЧИЙ ВЕС  ·  ${weightLabel(it)}"
-                val chipPaint = paint(9f, bold = true, color = accentColor)
-                val chipHeight = 29f
-                ensureSpace(chipHeight + 12f)
-                page.canvas.drawRoundRect(RectF(margin, y, margin + chipPaint.measureText(text) + 24f, y + chipHeight), 14f, 14f, fill(0xffeee8ff.toInt()))
-                page.canvas.drawText(text, margin + 12f, y + 19f, chipPaint)
-                y += chipHeight + 13f
-            }
-
             if (session.comment.isNotBlank()) {
                 ensureSpace(22f)
                 page.canvas.drawText("КОММЕНТАРИЙ", margin, y + 8f, smallLabel)
@@ -196,32 +217,35 @@ internal object WorkoutReportPdf {
 
             val firstExerciseReserve = session.exercises.firstOrNull()?.let { exercise ->
                 val titleLines = wrapText("1. ${exercise.name}", exerciseTitle, pageWidth - margin * 2 - 20f)
-                12f + titleLines.size * 14f + if (exercise.skipped) 36f else tableHeaderHeight + tableRowMinHeight + 7f
+                8f + titleLines.size * 13f + if (exercise.skipped) 26f else tableHeaderHeight + tableRowMinHeight + 5f
             } ?: 0f
-            ensureSpace(25f + firstExerciseReserve)
+            ensureSpace(21f + firstExerciseReserve)
             page.canvas.drawText("УПРАЖНЕНИЯ", margin, y + 15f, sectionTitle)
-            y += 25f
+            y += 21f
 
             session.exercises.forEachIndexed { exerciseIndex, exercise ->
                 val headingText = "${exerciseIndex + 1}. ${exercise.name}"
                 val headingLines = wrapText(headingText, exerciseTitle, pageWidth - margin * 2 - 20f)
-                val headingHeight = 12f + headingLines.size * 14f
-                val minimumBlock = headingHeight + if (exercise.skipped) 36f else tableHeaderHeight + tableRowMinHeight + 7f
+                val headingHeight = 8f + headingLines.size * 13f
+                val minimumBlock = headingHeight + if (exercise.skipped) 26f else tableHeaderHeight + tableRowMinHeight + 5f
                 ensureSpace(minimumBlock)
 
                 page.canvas.drawRoundRect(
-                    RectF(margin, y, pageWidth - margin, y + headingHeight), 7f, 7f, fill(surfaceColor),
+                    RectF(margin, y, pageWidth - margin, y + headingHeight),
+                    7f,
+                    7f,
+                    fill(surfaceColor),
                 )
                 headingLines.forEachIndexed { lineIndex, line ->
-                    page.canvas.drawText(line, margin + 10f, y + 17f + lineIndex * 14f, exerciseTitle)
+                    page.canvas.drawText(line, margin + 10f, y + 14f + lineIndex * 13f, exerciseTitle)
                 }
-                y += headingHeight + 5f
+                y += headingHeight + 3f
 
                 if (exercise.skipped) {
-                    val skippedHeight = 26f
+                    val skippedHeight = 19f
                     page.canvas.drawRoundRect(RectF(margin, y, pageWidth - margin, y + skippedHeight), 6f, 6f, fill(0xfff4f2f8.toInt()))
-                    page.canvas.drawText("Упражнение пропущено", margin + 9f, y + 17f, muted)
-                    y += skippedHeight + 12f
+                    page.canvas.drawText("Упражнение пропущено", margin + 9f, y + 13f, muted)
+                    y += skippedHeight + 7f
                 } else if (exercise.sets.isEmpty()) {
                     page.canvas.drawText("Нет сохранённых подходов", margin + 2f, y + 14f, muted)
                     y += 26f
@@ -239,21 +263,32 @@ internal object WorkoutReportPdf {
                         val values = listOf((setIndex + 1).toString(), kind, weight, reps, status)
                         val linesByCell = values.mapIndexed { index, value -> cellLines(value, tableWidths[index]) }
                         val lineCount = linesByCell.maxOf { it.size }
-                        val rowHeight = maxOf(tableRowMinHeight, lineCount * 10.5f + 12f)
+                        val rowHeight = maxOf(tableRowMinHeight, lineCount * 10.5f + 7f)
                         if (y + rowHeight > pageBottom) {
                             nextPage()
                             val continuationPaint = paint(9f, bold = true, color = accentColor)
-                            page.canvas.drawText(exercise.name.ellipsized(continuationPaint, pageWidth - margin * 2), margin, y + 11f, continuationPaint)
+                            page.canvas.drawText(
+                                exercise.name.ellipsized(continuationPaint, pageWidth - margin * 2),
+                                margin,
+                                y + 11f,
+                                continuationPaint,
+                            )
                             y += 17f
                             drawTableHeader()
                         }
 
                         val rowColor = if (setIndex % 2 == 0) -1 else surfaceColor
                         page.canvas.drawRect(margin, y, pageWidth - margin, y + rowHeight, fill(rowColor))
-                        page.canvas.drawLine(margin, y + rowHeight, pageWidth - margin, y + rowHeight, fill(borderColor).apply {
-                            style = Paint.Style.STROKE
-                            strokeWidth = 0.6f
-                        })
+                        page.canvas.drawLine(
+                            margin,
+                            y + rowHeight,
+                            pageWidth - margin,
+                            y + rowHeight,
+                            fill(borderColor).apply {
+                                style = Paint.Style.STROKE
+                                strokeWidth = 0.6f
+                            },
+                        )
                         var left = margin
                         linesByCell.forEachIndexed { index, lines ->
                             val lineHeight = 10.5f
@@ -265,14 +300,16 @@ internal object WorkoutReportPdf {
                                         set.done -> paint(8.2f, bold = true, color = accentColor)
                                         else -> paint(8.2f, color = mutedColor)
                                     }
-                                } else tableText
+                                } else {
+                                    tableText
+                                }
                                 page.canvas.drawText(line, left + 7f, firstBaseline + lineIndex * lineHeight, cellPaint)
                             }
                             left += tableWidths[index]
                         }
                         y += rowHeight
                     }
-                    y += 13f
+                    y += 7f
                 }
             }
 
@@ -305,7 +342,9 @@ internal object WorkoutReportPdf {
                         if (fragment.isNotEmpty() && textPaint.measureText(candidate) > maxWidth) {
                             lines += fragment
                             fragment = character.toString()
-                        } else fragment = candidate
+                        } else {
+                            fragment = candidate
+                        }
                     }
                     line = fragment
                 } else {
@@ -313,7 +352,9 @@ internal object WorkoutReportPdf {
                     if (line.isNotEmpty() && textPaint.measureText(candidate) > maxWidth) {
                         lines += line
                         line = word
-                    } else line = candidate
+                    } else {
+                        line = candidate
+                    }
                 }
             }
             if (line.isNotEmpty()) lines += line

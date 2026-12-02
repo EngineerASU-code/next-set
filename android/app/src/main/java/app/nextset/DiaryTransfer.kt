@@ -7,7 +7,8 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-private val backupMagic = byteArrayOf('R'.code.toByte(), 'P'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte(), 1)
+private val backupMagic = byteArrayOf('N'.code.toByte(), 'S'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte(), 1)
+private val legacyBackupMagic = byteArrayOf('R'.code.toByte(), 'P'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte(), 1)
 private const val saltSize = 16
 private const val nonceSize = 12
 private const val gcmTagBits = 128
@@ -30,7 +31,8 @@ internal fun encryptBackup(plainText: ByteArray, password: CharArray): ByteArray
 internal fun decryptBackup(container: ByteArray, password: CharArray): ByteArray {
     require(container.size <= maxBackupBytes + saltSize + nonceSize + backupMagic.size + 32) { "Резервная копия слишком большая" }
     require(container.size > backupMagic.size + saltSize + nonceSize + 16) { "Файл резервной копии повреждён" }
-    require(container.copyOfRange(0, backupMagic.size).contentEquals(backupMagic)) { "Неизвестный формат резервной копии" }
+    val magic = container.copyOfRange(0, backupMagic.size)
+    require(magic.contentEquals(backupMagic) || magic.contentEquals(legacyBackupMagic)) { "Неизвестный формат резервной копии" }
     require(password.isNotEmpty()) { "Введите пароль резервной копии" }
     val headerSize = backupMagic.size + saltSize + nonceSize
     val saltStart = backupMagic.size

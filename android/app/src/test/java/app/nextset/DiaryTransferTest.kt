@@ -12,6 +12,7 @@ class DiaryTransferTest {
         val first = encryptBackup(plain, "long-passphrase".toCharArray())
         val second = encryptBackup(plain, "long-passphrase".toCharArray())
 
+        assertEquals("NSBK", first.copyOfRange(0, 4).toString(Charsets.US_ASCII))
         assertArrayEquals(plain, decryptBackup(first, "long-passphrase".toCharArray()))
         assertArrayEquals(plain, decryptBackup(second, "long-passphrase".toCharArray()))
         assertEquals(false, first.contentEquals(second))

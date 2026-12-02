@@ -148,7 +148,7 @@ test("account binding requires the separate device key and confirms both sides b
   );
 });
 
-test("second attachment failure retries only the archive", async (t) => {
+test("archive failure retries without repeating the JPG and PDF album", async (t) => {
   const { env, sql } = setup(t);
   const invite = "Q".repeat(32);
   sql
@@ -156,115 +156,141 @@ test("second attachment failure retries only the archive", async (t) => {
       "INSERT INTO app_coach_routes VALUES ('11','33','Анна','Тренер',?)",
     )
     .run(invite);
-  const report = await parseDirectDelivery(fixture({ routeId: invite }));
+  const report = await parseDirectDelivery(
+    fixture({ routeId: invite, card: Buffer.from([255, 216, 255, 217]) }),
+  );
   const attempts = [];
+  const album = async () => {
+    attempts.push("album");
+  };
   const document = async (_env, _id, _bytes, filename) => {
     attempts.push(filename.split(".").at(-1));
     if (attempts.length === 2) throw new Error("unavailable");
   };
+  const message = async () => {};
   await assert.rejects(
-    forwardDirectDelivery(env, "11", report, document, async () => {}),
+    forwardDirectDelivery(env, "11", report, document, message, album),
   );
-  await forwardDirectDelivery(env, "11", report, document, async () => {});
-  assert.deepEqual(attempts, ["pdf", "rptworkouts", "rptworkouts"]);
+  await forwardDirectDelivery(env, "11", report, document, message, album);
+  assert.deepEqual(attempts, ["album", "rptworkouts", "rptworkouts"]);
 });
 
-test(
-  "authenticated report endpoint forwards the .rptcoach body once to the confirmed coach",
-  async (t) => {
-    const { sql, db, request, message } = setup(t);
-    const key = "A".repeat(32);
-    const code = "B".repeat(32);
-    const routeId = "Q".repeat(32);
-    assert.equal((await request("link", null, { code, key })).status, 201);
-    await message(11, "Анна", "/start bind_" + code);
-    sql
-      .prepare("INSERT INTO app_coach_routes VALUES ('11','33','Анна','Тренер',?)")
-      .run(routeId);
+test("authenticated report endpoint sends the named archive separately from the JPG and PDF", async (t) => {
+  const { sql, db, request, message } = setup(t);
+  const key = "A".repeat(32);
+  const code = "B".repeat(32);
+  const routeId = "Q".repeat(32);
+  assert.equal((await request("link", null, { code, key })).status, 201);
+  await message(11, "Анна", "/start bind_" + code);
+  sql
+    .prepare(
+      "INSERT INTO app_coach_routes VALUES ('11','33','Анна','Тренер',?)",
+    )
+    .run(routeId);
 
-    const documents = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, options) => {
-      if (String(url).endsWith("/sendDocument")) {
-        const file = options.body.get("document");
-        documents.push({
-          chatId: options.body.get("chat_id"),
-          name: file.name,
-          bytes: Buffer.from(await file.arrayBuffer()),
-        });
-      }
-      return Response.json({
-        ok: true,
-        result: { message_id: documents.length },
+  const documents = [];
+  const albums = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).endsWith("/sendMediaGroup")) {
+      const media = JSON.parse(options.body.get("media"));
+      albums.push({
+        chatId: options.body.get("chat_id"),
+        media,
+        names: media.map((item) => options.body.get(item.media.slice(9)).name),
       });
-    };
-    t.after(() => {
-      globalThis.fetch = originalFetch;
+    }
+    if (String(url).endsWith("/sendDocument")) {
+      const file = options.body.get("document");
+      documents.push({
+        chatId: options.body.get("chat_id"),
+        name: file.name,
+        bytes: Buffer.from(await file.arrayBuffer()),
+      });
+    }
+    return Response.json({
+      ok: true,
+      result: { message_id: documents.length },
     });
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
 
-    const submit = (
-      body,
-      authorization = "Bearer " + key,
-      contentType = "application/vnd.reptrack.coach",
-      contentLength,
-    ) =>
-      worker.fetch(
-        new Request("https://worker.test/app/telegram/report", {
-          method: "POST",
-          headers: {
-            Authorization: authorization,
-            "Content-Type": contentType,
-            ...(contentLength ? { "Content-Length": String(contentLength) } : {}),
-          },
-          body,
-        }),
-        { DB: db, BOT_TOKEN: "test" },
-      );
-    const file = fixture({ routeId });
-    const delivered = await submit(file);
-    assert.equal(delivered.status, 200);
-    assert.deepEqual(await delivered.json(), { ok: true });
-    assert.deepEqual(
-      documents.map(({ chatId, name }) => ({ chatId, name })),
-      [
-        {
-          chatId: "33",
-          name: "Next-Set-7f46cd55-99a3-4a4e-95e1-bff88030c790.pdf",
+  const submit = (
+    body,
+    authorization = "Bearer " + key,
+    contentType = "application/vnd.next-set.coach",
+    contentLength,
+  ) =>
+    worker.fetch(
+      new Request("https://worker.test/app/telegram/report", {
+        method: "POST",
+        headers: {
+          Authorization: authorization,
+          "Content-Type": contentType,
+          ...(contentLength ? { "Content-Length": String(contentLength) } : {}),
         },
-        {
-          chatId: "33",
-          name: "Next-Set-7f46cd55-99a3-4a4e-95e1-bff88030c790.rptworkouts",
-        },
-      ],
+        body,
+      }),
+      { DB: db, BOT_TOKEN: "test" },
     );
+  const file = fixture({ routeId, card: Buffer.from([255, 216, 255, 217]) });
+  const delivered = await submit(file);
+  assert.equal(delivered.status, 200);
+  assert.deepEqual(await delivered.json(), { ok: true });
+  assert.equal(albums.length, 1);
+  assert.equal(albums[0].chatId, "33");
+  assert.equal(albums[0].media[0].caption, "Жим ноги — Анна — 2026-12-03");
+  assert.deepEqual(
+    albums[0].media.map((item) => item.type),
+    ["document", "document"],
+  );
+  assert.deepEqual(albums[0].names, [
+    "Жим ноги - Анна - 2026-12-03.jpg",
+    "Жим ноги - Анна - 2026-12-03.pdf",
+  ]);
+  assert.equal(documents.length, 1);
+  assert.equal(documents[0].chatId, "33");
+  assert.equal(documents[0].name, "Zhim-nogi-Anna-2026-12-03.rptworkouts");
+  assert.equal(JSON.parse(documents[0].bytes).format, "next-set-results");
 
-    const duplicate = await submit(file);
-    assert.equal(duplicate.status, 200);
-    assert.equal(documents.length, 2);
+  const duplicate = await submit(
+    fixture({
+      routeId,
+      card: Buffer.from([255, 216, 255, 217]),
+      brand: "reptrack",
+    }),
+    "Bearer " + key,
+    "application/vnd.reptrack.coach",
+  );
+  assert.equal(duplicate.status, 200);
+  assert.equal(documents.length, 1);
+  assert.equal(albums.length, 1);
 
-    const unauthorized = await submit(file, "Bearer " + "C".repeat(32));
-    assert.equal(unauthorized.status, 401);
-    assert.deepEqual(await unauthorized.json(), { error: "unauthorized" });
+  const unauthorized = await submit(file, "Bearer " + "C".repeat(32));
+  assert.equal(unauthorized.status, 401);
+  assert.deepEqual(await unauthorized.json(), { error: "unauthorized" });
 
-    const invalidType = await submit(file, "Bearer " + key, "application/json");
-    assert.equal(invalidType.status, 400);
-    assert.deepEqual(await invalidType.json(), { error: "invalid_request" });
+  const invalidType = await submit(file, "Bearer " + key, "application/json");
+  assert.equal(invalidType.status, 400);
+  assert.deepEqual(await invalidType.json(), { error: "invalid_request" });
 
-    const oversized = await submit(
-      file,
-      "Bearer " + key,
-      "application/vnd.reptrack.coach",
-      16 * 1024 * 1024 + 1,
-    );
-    assert.equal(oversized.status, 400);
-    assert.deepEqual(await oversized.json(), { error: "invalid_request" });
+  const oversized = await submit(
+    file,
+    "Bearer " + key,
+    "application/vnd.reptrack.coach",
+    16 * 1024 * 1024 + 1,
+  );
+  assert.equal(oversized.status, 400);
+  assert.deepEqual(await oversized.json(), { error: "invalid_request" });
 
-    const wrongRoute = await submit(fixture({ routeId: "R".repeat(32) }));
-    assert.equal(wrongRoute.status, 409);
-    assert.deepEqual(await wrongRoute.json(), { error: "route_changed" });
-    assert.equal(documents.length, 2);
-  },
-);
+  const wrongRoute = await submit(fixture({ routeId: "R".repeat(32) }));
+  assert.equal(wrongRoute.status, 409);
+  assert.deepEqual(await wrongRoute.json(), { error: "route_changed" });
+  assert.equal(documents.length, 1);
+  assert.equal(albums.length, 1);
+});
 
 test("delivery parser rejects invalid PDF, a mismatched archive and expired app link", async (t) => {
   await assert.rejects(parseDirectDelivery(fixture({ pdf: "not PDF" })));
@@ -284,20 +310,31 @@ function fixture({
   routeId = "Q".repeat(32),
   pdf = "%PDF-1.5",
   sessionId = "7f46cd55-99a3-4a4e-95e1-bff88030c790",
+  card,
+  brand = "next-set",
 } = {}) {
   const archive = {
-    format: "reptrack-results",
+    format: `${brand}-results`,
     version: 1,
-    sessions: [{ id: sessionId, status: "COMPLETED", endedAt: Date.now() }],
+    sessions: [
+      {
+        id: sessionId,
+        status: "COMPLETED",
+        planName: "Жим / ноги",
+        endedAt: Date.parse("2026-12-02T22:00:00Z"),
+      },
+    ],
   };
   return gzipSync(
     JSON.stringify({
-      format: "reptrack-direct-delivery",
+      format: `${brand}-direct-delivery`,
       version: 1,
       id: "7f46cd55-99a3-4a4e-95e1-bff88030c790",
       routeId,
       pdf: Buffer.from(pdf).toString("base64"),
       archive: Buffer.from(JSON.stringify(archive)).toString("base64"),
+      card: card?.toString("base64"),
+      utcOffsetMinutes: 180,
     }),
   );
 }

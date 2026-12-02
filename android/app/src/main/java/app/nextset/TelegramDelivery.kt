@@ -1,26 +1,41 @@
 package app.nextset
 
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import java.util.TimeZone
 import java.util.zip.GZIPOutputStream
+import org.json.JSONObject
 
-internal fun encodeDirectTelegramDelivery(session: TrainingSession, routeId: String, reportPdf: ByteArray, archive: ByteArray): ByteArray {
+internal fun encodeDirectTelegramDelivery(
+    session: TrainingSession,
+    routeId: String,
+    reportPdf: ByteArray,
+    archive: ByteArray,
+    card: ByteArray? = null,
+): ByteArray {
     require(session.status == SessionStatus.COMPLETED && session.endedAt != null) { "Некорректный отчёт для Telegram" }
-    require(reportPdf.size in 1..(4 * 1024 * 1024) && reportPdf.copyOfRange(0, minOf(4, reportPdf.size)).toString(Charsets.US_ASCII) == "%PDF") { "PDF-отчёт повреждён" }
+    require(
+        reportPdf.size in 1..(4 * 1024 * 1024) && reportPdf.copyOfRange(0, minOf(4, reportPdf.size)).toString(Charsets.US_ASCII) == "%PDF",
+    ) {
+        "PDF-отчёт повреждён"
+    }
     require(archive.isNotEmpty() && archive.size <= maxExchangePayloadBytes) { "Архив тренировки повреждён" }
     val plain = JSONObject()
-        .put("format", "reptrack-direct-delivery")
+        .put("format", "next-set-direct-delivery")
         .put("version", 1)
         .put("id", session.id)
         .put("routeId", routeId)
         .put("pdf", Base64.getEncoder().encodeToString(reportPdf))
         .put("archive", Base64.getEncoder().encodeToString(archive))
+        .put("card", card?.let { Base64.getEncoder().encodeToString(it) })
+        .put("utcOffsetMinutes", TimeZone.getDefault().getOffset(session.endedAt) / 60_000)
         .toString().toByteArray(Charsets.UTF_8)
     return try {
         ByteArrayOutputStream().also { output -> GZIPOutputStream(output).use { it.write(plain) } }
             .toByteArray().also { require(it.size in 1..maxTelegramDeliveryBytes) { "Файл для Telegram слишком большой" } }
-    } finally { plain.fill(0) }
+    } finally {
+        plain.fill(0)
+    }
 }
 
 internal const val maxTelegramDeliveryBytes = 16 * 1024 * 1024
@@ -31,11 +46,17 @@ internal fun encodeTelegramDelivery(
     reportPdf: ByteArray,
     encryptedResult: ByteArray,
 ): ByteArray {
-    require(header.type == "result" && session.status == SessionStatus.COMPLETED && session.endedAt != null) { "Некорректный отчёт для Telegram" }
-    require(reportPdf.size in 1..(4 * 1024 * 1024) && reportPdf.copyOfRange(0, minOf(4, reportPdf.size)).toString(Charsets.US_ASCII) == "%PDF") { "PDF-отчёт повреждён" }
+    require(header.type == "result" && session.status == SessionStatus.COMPLETED && session.endedAt != null) {
+        "Некорректный отчёт для Telegram"
+    }
+    require(
+        reportPdf.size in 1..(4 * 1024 * 1024) && reportPdf.copyOfRange(0, minOf(4, reportPdf.size)).toString(Charsets.US_ASCII) == "%PDF",
+    ) {
+        "PDF-отчёт повреждён"
+    }
     require(encryptedResult.size in 1..maxExchangeBytes) { "Зашифрованный отчёт слишком большой" }
     val plain = JSONObject()
-        .put("format", "reptrack-telegram-delivery")
+        .put("format", "next-set-telegram-delivery")
         .put("version", 1)
         .put("linkId", header.linkId)
         .put("packageId", header.packageId)
@@ -55,13 +76,15 @@ internal fun encodeTelegramDelivery(
         val output = ByteArrayOutputStream()
         GZIPOutputStream(output).use { it.write(plain) }
         output.toByteArray().also { require(it.size in 1..maxTelegramDeliveryBytes) { "Файл для Telegram слишком большой" } }
-    } finally { plain.fill(0) }
+    } finally {
+        plain.fill(0)
+    }
 }
 
 internal fun encodeTelegramRoute(link: TrustedLink, profileKind: ProfileKind, localDeviceId: String): ByteArray {
     require(profileKind == ProfileKind.PERSONAL || profileKind == ProfileKind.TRAINEE) { "Неизвестная роль профиля" }
     return JSONObject()
-        .put("format", "reptrack-telegram-route")
+        .put("format", "next-set-telegram-route")
         .put("version", 1)
         .put("linkId", link.id)
         .put("role", if (profileKind == ProfileKind.TRAINEE) "TRAINER" else "TRAINEE")

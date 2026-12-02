@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,11 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -44,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,48 +52,48 @@ import kotlinx.coroutines.withContext
 private val telegramUsernamePattern = Regex("[A-Za-z0-9_]{5,32}")
 private const val relayUrl = "https://t.me/RepTrackStagingBot"
 
-private fun createReportShareIntent(context: Context, session: TrainingSession, profileName: String, unit: WeightUnit): Intent {
+internal fun createReportShareIntent(
+    context: Context,
+    session: TrainingSession,
+    profileName: String,
+    unit: WeightUnit,
+    history: List<TrainingSession>,
+): Intent {
     val directory = File(context.cacheDir, "exchange")
     check(directory.isDirectory || directory.mkdirs()) { "Не удалось подготовить файлы отчёта." }
     val expiredBefore = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
     directory.listFiles()?.filter { it.name.startsWith("share-") && it.lastModified() < expiredBefore }?.forEach { it.delete() }
 
-    val pdfFile = File.createTempFile("share-", ".pdf", directory)
-    try {
-        val archiveFile = File.createTempFile("share-", ".rptworkouts", directory)
+    val files = mutableListOf<File>()
+    fun save(extension: String, create: () -> ByteArray): Uri {
+        val file = File.createTempFile("share-", extension, directory)
+        files.add(file)
+        val bytes = create()
         try {
-            val pdf = WorkoutReportPdf.create(session, profileName, unit)
-            try {
-                pdfFile.writeBytes(pdf)
-            } finally {
-                pdf.fill(0)
-            }
-            val archive = encodeResultExport(listOf(session))
-            try {
-                archiveFile.writeBytes(archive)
-            } finally {
-                archive.fill(0)
-            }
+            file.writeBytes(bytes)
+        } finally {
+            bytes.fill(0)
+        }
+        return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }
 
-            val authority = "${context.packageName}.fileprovider"
-            val pdfUri = FileProvider.getUriForFile(context, authority, pdfFile)
-            val archiveUri = FileProvider.getUriForFile(context, authority, archiveFile)
-            return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                type = "*/*"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(pdfUri, archiveUri))
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "application/json"))
-                putExtra(Intent.EXTRA_SUBJECT, "Отчёт тренировки · ${session.planName}")
-                clipData = ClipData.newUri(context.contentResolver, session.planName, pdfUri).apply {
-                    addItem(ClipData.Item(archiveUri))
-                }
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        val cardUri = save(".jpg") { WorkoutReportCard.create(session, profileName, unit, history) }
+        val pdfUri = save(".pdf") { WorkoutReportPdf.create(session, profileName, unit) }
+        val archiveUri = save(".rptworkouts") { encodeResultExport(listOf(session)) }
+        return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(cardUri, pdfUri, archiveUri))
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "application/pdf", "application/octet-stream"))
+            putExtra(Intent.EXTRA_SUBJECT, "Отчёт тренировки · ${session.planName}")
+            clipData = ClipData.newUri(context.contentResolver, session.planName, cardUri).apply {
+                addItem(ClipData.Item(pdfUri))
+                addItem(ClipData.Item(archiveUri))
             }
-        } catch (error: Exception) {
-            archiveFile.delete()
-            throw error
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     } catch (error: Exception) {
-        pdfFile.delete()
+        files.forEach { it.delete() }
         throw error
     }
 }
@@ -134,14 +134,12 @@ internal fun PersonalExchangeScreen(
         }
     }
 
-    fun share(intent: Intent, title: String): Boolean {
-        return runCatching {
-            context.startActivity(Intent.createChooser(intent, title))
-            true
-        }.getOrElse {
-            status = "Не удалось открыть меню отправки."
-            false
-        }
+    fun share(intent: Intent, title: String): Boolean = runCatching {
+        context.startActivity(Intent.createChooser(intent, title))
+        true
+    }.getOrElse {
+        status = "Не удалось открыть меню отправки."
+        false
     }
 
     fun applyTelegramProfile(connected: TelegramProfile) {
@@ -175,7 +173,10 @@ internal fun PersonalExchangeScreen(
     }
 
     fun refreshTelegram() {
-        if (telegramKey.isBlank()) { status = "Сначала привяжи Telegram-аккаунт."; return }
+        if (telegramKey.isBlank()) {
+            status = "Сначала привяжи Telegram-аккаунт."
+            return
+        }
         val request = ++statusRequest
         scope.launch {
             working = true
@@ -197,15 +198,21 @@ internal fun PersonalExchangeScreen(
     }
 
     fun createTelegramInvite() {
-        if (telegramKey.isBlank()) { status = "Сначала привяжи Telegram-аккаунт."; return }
+        if (telegramKey.isBlank()) {
+            status = "Сначала привяжи Telegram-аккаунт."
+            return
+        }
         scope.launch {
             working = true
             runCatching { withContext(Dispatchers.IO) { TelegramRelay.invite(telegramKey) } }
                 .onSuccess { code ->
-                    val shared = share(Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "ID Next Set: ${profile?.publicId.orEmpty()}\n$telegramBotUrl?start=coach_$code")
-                    }, "Приглашение тренера")
+                    val shared = share(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "ID Next Set: ${profile?.publicId.orEmpty()}\n$telegramBotUrl?start=coach_$code")
+                        },
+                        "Приглашение тренера",
+                    )
                     if (shared) status = "Передай ссылку тренеру для подключения маршрута."
                 }
                 .onFailure { status = it.message ?: "Не удалось создать приглашение." }
@@ -222,35 +229,39 @@ internal fun PersonalExchangeScreen(
     }
 
     val saveArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) vm.exportWorkoutArchive(null) { bytes ->
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
-                            ?: error("Не удалось открыть файл")
+        if (uri != null) {
+            vm.exportWorkoutArchive(null) { bytes ->
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                                ?: error("Не удалось открыть файл")
+                        }
                     }
+                    status = if (result.isSuccess) "Копия сохранена." else "Не удалось записать копию."
                 }
-                status = if (result.isSuccess) "Копия сохранена." else "Не удалось записать копию."
             }
         }
     }
     val restoreArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            working = true
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readLimited(maxExchangePayloadBytes) }
-                        ?: error("Не удалось открыть файл")
+        if (uri != null) {
+            scope.launch {
+                working = true
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readLimited(maxExchangePayloadBytes) }
+                            ?: error("Не удалось открыть файл")
+                    }
                 }
-            }
-            result.onSuccess { bytes ->
-                vm.restoreWorkoutArchive(bytes) { changed, error ->
+                result.onSuccess { bytes ->
+                    vm.restoreWorkoutArchive(bytes) { changed, error ->
+                        working = false
+                        status = error ?: "Добавлено или обновлено тренировок: $changed."
+                    }
+                }.onFailure {
                     working = false
-                    status = error ?: "Добавлено или обновлено тренировок: $changed."
+                    status = it.message ?: "Не удалось прочитать архив."
                 }
-            }.onFailure {
-                working = false
-                status = it.message ?: "Не удалось прочитать архив."
             }
         }
     }
@@ -264,10 +275,12 @@ internal fun PersonalExchangeScreen(
             status = "Отправляем тренировку…"
             try {
                 withContext(Dispatchers.IO) {
-                    val pdf = WorkoutReportPdf.create(session, profile?.name ?: "Next Set", state.settings.weightUnit)
+                    val athlete = telegramProfile?.name ?: profile?.name ?: "Next Set"
+                    val pdf = WorkoutReportPdf.create(session, athlete, state.settings.weightUnit)
                     val archive = encodeResultExport(listOf(session))
+                    val card = WorkoutReportCard.create(session, athlete, state.settings.weightUnit, state.history)
                     try {
-                        val payload = encodeDirectTelegramDelivery(session, route, pdf, archive)
+                        val payload = encodeDirectTelegramDelivery(session, route, pdf, archive, card)
                         try {
                             TelegramRelay.submitReport(key, payload)
                         } finally {
@@ -276,6 +289,7 @@ internal fun PersonalExchangeScreen(
                     } finally {
                         pdf.fill(0)
                         archive.fill(0)
+                        card.fill(0)
                     }
                 }
                 status = "Тренировка отправлена тренеру в Telegram."
@@ -296,10 +310,10 @@ internal fun PersonalExchangeScreen(
             status = "Готовим файлы отчёта…"
             try {
                 val intent = withContext(Dispatchers.IO) {
-                    createReportShareIntent(context, session, profile?.name ?: "Next Set", state.settings.weightUnit)
+                    createReportShareIntent(context, session, profile?.name ?: "Next Set", state.settings.weightUnit, state.history)
                 }
                 if (share(intent, "Отправить отчет")) {
-                    status = "Выберите мессенджер для отправки PDF и архива тренировки."
+                    status = "Выберите мессенджер для отправки карточки, PDF и файла тренировки."
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -360,9 +374,13 @@ internal fun PersonalExchangeScreen(
                     )
                 } else {
                     Text(
-                        if (connected == null && telegramKey.isNotBlank()) "Статус не обновлён"
-                        else if (connected != null) "Ожидает подтверждения в Telegram"
-                        else "Telegram не подключён",
+                        if (connected == null && telegramKey.isNotBlank()) {
+                            "Статус не обновлён"
+                        } else if (connected != null) {
+                            "Ожидает подтверждения в Telegram"
+                        } else {
+                            "Telegram не подключён"
+                        },
                         color = LocalPalette.current.muted,
                     )
                 }
@@ -381,10 +399,13 @@ internal fun PersonalExchangeScreen(
                     }
                     val identity = profile ?: return@OutlinedButton
                     val handle = if (username.isBlank()) "" else " · @$username"
-                    share(Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "${identity.name}$handle\nID Next Set: ${identity.publicId}\n$relayUrl")
-                    }, "Передать ID тренеру")
+                    share(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "${identity.name}$handle\nID Next Set: ${identity.publicId}\n$relayUrl")
+                        },
+                        "Передать ID тренеру",
+                    )
                 }, enabled = profile != null && !working, modifier = Modifier.fillMaxWidth()) { Text("Передать ID тренеру") }
                 if (state.activeProfileId != personalProfileId) {
                     TextButton(onClick = {
@@ -398,7 +419,10 @@ internal fun PersonalExchangeScreen(
                 Text("Архив тренировок", style = MaterialTheme.typography.titleMedium)
                 if (history.isEmpty()) Text(historyUnavailableMessage, color = LocalPalette.current.muted)
                 Button(
-                    onClick = { selectedSessionId = null; choosingReport = true },
+                    onClick = {
+                        selectedSessionId = null
+                        choosingReport = true
+                    },
                     enabled = !working,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Отправить тренировку") }
@@ -439,7 +463,8 @@ internal fun PersonalExchangeScreen(
                         { usernameDraft = it.take(33) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Ник Telegram · @username") },
-                        isError = !validHandle, singleLine = true,
+                        isError = !validHandle,
+                        singleLine = true,
                     )
                     Text("При обновлении статуса имя и ник могут обновиться из Telegram.")
                 }
@@ -484,8 +509,11 @@ internal fun PersonalExchangeScreen(
                                 Text("Получатель", style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.muted)
                                 Text(
                                     route?.trainerName?.takeIf(String::isNotBlank)
-                                        ?: if (route != null) "Имя не получено из Telegram"
-                                        else "Тренер не подключён. Настрой связь в разделе «Обмен».",
+                                        ?: if (route != null) {
+                                            "Имя не получено из Telegram"
+                                        } else {
+                                            "Тренер не подключён. Настрой связь в разделе «Обмен»."
+                                        },
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
@@ -549,7 +577,7 @@ internal fun PersonalExchangeScreen(
                                 choosingReport = false
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Отправить отчёт PDF и архив") }
+                        ) { Text("Поделиться отчётом") }
                         TextButton(onClick = { choosingReport = false }, modifier = Modifier.fillMaxWidth()) { Text("Отмена") }
                     }
                 }

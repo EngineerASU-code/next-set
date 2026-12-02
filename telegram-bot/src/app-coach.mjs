@@ -3,6 +3,43 @@ const inviteLifetime = 24 * 60 * 60 * 1000;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const pdfLimit = 4 * 1024 * 1024;
 const archiveLimit = 8 * 1024 * 1024;
+const cardLimit = 512 * 1024;
+const cyrillic = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+const latin = [
+  "a",
+  "b",
+  "v",
+  "g",
+  "d",
+  "e",
+  "yo",
+  "zh",
+  "z",
+  "i",
+  "y",
+  "k",
+  "l",
+  "m",
+  "n",
+  "o",
+  "p",
+  "r",
+  "s",
+  "t",
+  "u",
+  "f",
+  "kh",
+  "ts",
+  "ch",
+  "sh",
+  "shch",
+  "",
+  "y",
+  "",
+  "e",
+  "yu",
+  "ya",
+];
 export const maxReportUploadBytes = 16 * 1024 * 1024;
 
 const json = (body, status = 200) =>
@@ -112,7 +149,12 @@ export async function handleAppRequest(request, db, { deliverReport } = {}) {
       ?.split(";", 1)[0]
       .trim()
       .toLowerCase();
-    if (contentType !== "application/vnd.reptrack.coach")
+    if (
+      ![
+        "application/vnd.next-set.coach",
+        "application/vnd.reptrack.coach",
+      ].includes(contentType)
+    )
       return json({ error: "invalid_request" }, 400);
     if (!deliverReport) return json({ error: "service_unavailable" }, 503);
     let report;
@@ -410,7 +452,9 @@ export async function parseDirectDelivery(bytes) {
   }
   const payload = JSON.parse(await new Blob(chunks).text());
   if (
-    payload.format !== "reptrack-direct-delivery" ||
+    !["next-set-direct-delivery", "reptrack-direct-delivery"].includes(
+      payload.format,
+    ) ||
     payload.version !== 1 ||
     typeof payload.id !== "string" ||
     !uuid.test(payload.id) ||
@@ -420,6 +464,10 @@ export async function parseDirectDelivery(bytes) {
     throw new Error("Unknown delivery format");
   const pdf = decodeFile(payload.pdf, pdfLimit);
   const archive = decodeFile(payload.archive, archiveLimit);
+  const card =
+    payload.card == null ? null : decodeFile(payload.card, cardLimit);
+  if (card && (card[0] !== 255 || card[1] !== 216 || card[2] !== 255))
+    throw new Error("Invalid workout card");
   const decoder = new TextDecoder("utf-8", { fatal: true });
   if (decoder.decode(pdf.slice(0, 5)) !== "%PDF-")
     throw new Error("Invalid PDF");
@@ -427,7 +475,7 @@ export async function parseDirectDelivery(bytes) {
   const session = report.sessions?.[0];
   if (
     !session ||
-    report.format !== "reptrack-results" ||
+    !["next-set-results", "reptrack-results"].includes(report.format) ||
     report.version !== 1 ||
     report.sessions?.length !== 1 ||
     session.id !== payload.id ||
@@ -441,8 +489,11 @@ export async function parseDirectDelivery(bytes) {
     id: payload.id,
     routeId: payload.routeId,
     endedAt: session.endedAt,
+    title: session.planName,
+    utcOffsetMinutes: payload.utcOffsetMinutes,
     pdf,
     archive,
+    card,
   };
 }
 
@@ -452,6 +503,7 @@ export async function forwardDirectDelivery(
   report,
   sendDocument,
   sendMessage,
+  sendAlbum,
 ) {
   const db = env.DB;
   const route = await db
@@ -520,26 +572,98 @@ export async function forwardDirectDelivery(
     if (live?.route_id !== report.routeId)
       throw new Error("Coach disconnected");
   };
+  const cleanFilenamePart = (value, limit, fallback) =>
+    Array.from(
+      (typeof value === "string" ? value : "")
+        .replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]/gu, " ")
+        .replace(/\s+/gu, " ")
+        .trim(),
+    )
+      .slice(0, limit)
+      .join("")
+      .trim() || fallback;
+  const title = cleanFilenamePart(report.title, 34, "Тренировка");
+  const athlete = cleanFilenamePart(route.athlete_name, 20, "Спортсмен");
+  const offset =
+    Number.isInteger(report.utcOffsetMinutes) &&
+    Math.abs(report.utcOffsetMinutes) <= 840
+      ? report.utcOffsetMinutes
+      : 0;
+  const localDate = new Date(report.endedAt + offset * 60_000);
+  const date = (
+    Number.isNaN(localDate.getTime()) ? new Date(report.endedAt) : localDate
+  )
+    .toISOString()
+    .split("T")[0];
+  const label = [title, athlete, date].join(" — ");
+  const filename = [title, athlete]
+    .map(
+      (part, index) =>
+        part
+          .replace(/[^\p{L}\p{M}\p{N} -]/gu, " ")
+          .replace(/\s+/gu, " ")
+          .trim() || (index === 0 ? "Тренировка" : "Спортсмен"),
+    )
+    .concat(date)
+    .filter(Boolean)
+    .join(" - ");
+  const archiveName =
+    [title, athlete]
+      .map(
+        (part, index) =>
+          Array.from(part.normalize("NFC"), (character) => {
+            const position = cyrillic.indexOf(character.toLowerCase());
+            if (position === -1) return character;
+            const value = latin[position];
+            return character === character.toLowerCase()
+              ? value
+              : value.charAt(0).toUpperCase() + value.slice(1);
+          })
+            .join("")
+            .normalize("NFKD")
+            .replace(/\p{M}/gu, "")
+            .replace(/[^a-zA-Z0-9]+/g, "-")
+            .replace(/^-|-$/g, "")
+            .slice(0, 68) || (index === 0 ? "Workout" : "Athlete"),
+      )
+      .concat(date)
+      .join("-") + ".rptworkouts";
   try {
     if (delivery.stage < 1) {
       await ensureRoute();
-      const date = new Date(report.endedAt).toISOString().slice(0, 10);
-      await sendDocument(
-        env,
-        route.trainer_chat,
-        report.pdf,
-        "Next-Set-" + report.id + ".pdf",
-        "application/pdf",
-        "Новая тренировка · " + route.athlete_name + " · " + date,
-      );
+      if (report.card && sendAlbum) {
+        await sendAlbum(env, route.trainer_chat, [
+          {
+            bytes: report.card,
+            name: filename + ".jpg",
+            mime: "image/jpeg",
+            caption: label,
+          },
+          {
+            bytes: report.pdf,
+            name: filename + ".pdf",
+            mime: "application/pdf",
+          },
+        ]);
+      } else {
+        await sendDocument(
+          env,
+          route.trainer_chat,
+          report.pdf,
+          filename + ".pdf",
+          "application/pdf",
+          label,
+        );
+      }
       await saveStage(1);
     }
+    // Telegram can rewrite unknown extensions on documents sent in a media group.
     await ensureRoute();
     await sendDocument(
       env,
       route.trainer_chat,
       report.archive,
-      "Next-Set-" + report.id + ".rptworkouts",
+      archiveName,
       "application/octet-stream",
       "Файл тренировки для загрузки в Next Set.",
     );
@@ -552,6 +676,6 @@ export async function forwardDirectDelivery(
       .bind(chatId, report.id, now + 120_000)
       .run();
   }
-  await sendMessage(env, chatId, "PDF и файл тренировки отправлены тренеру.");
+  await sendMessage(env, chatId, "Отчёт тренировки отправлен тренеру.");
   return { status: "sent" };
 }

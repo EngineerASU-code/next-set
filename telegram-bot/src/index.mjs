@@ -31,6 +31,7 @@ export default {
                   report,
                   sendDocument,
                   sendMessage,
+                  sendReportAlbum,
                 )
             : undefined,
         });
@@ -88,7 +89,12 @@ export function parseRouteRegistration(bytes) {
   const value = JSON.parse(
     new TextDecoder("utf-8", { fatal: true }).decode(bytes),
   );
-  if (value.format !== "reptrack-telegram-route" || value.version !== 1)
+  if (
+    !["next-set-telegram-route", "reptrack-telegram-route"].includes(
+      value.format,
+    ) ||
+    value.version !== 1
+  )
     throw new Error("Unknown route registration format");
   if (
     !isId(value.linkId) ||
@@ -145,7 +151,12 @@ export async function parseDelivery(bytes) {
     new TextDecoder("utf-8", { fatal: true }).decode(plain),
   );
   plain.fill(0);
-  if (value.format !== "reptrack-telegram-delivery" || value.version !== 1)
+  if (
+    !["next-set-telegram-delivery", "reptrack-telegram-delivery"].includes(
+      value.format,
+    ) ||
+    value.version !== 1
+  )
     throw new Error("Unknown delivery format");
   if (
     !isId(value.linkId) ||
@@ -197,7 +208,10 @@ export function parseExchangeHeader(bytes, type) {
   const root = JSON.parse(
     new TextDecoder("utf-8", { fatal: true }).decode(bytes),
   );
-  if (root.format !== "reptrack-exchange" || root.version !== 1)
+  if (
+    !["next-set-exchange", "reptrack-exchange"].includes(root.format) ||
+    root.version !== 1
+  )
     throw new Error("Unknown encrypted report format");
   const headerBytes = decodeBase64(root.aad, 4096);
   const header = JSON.parse(
@@ -340,6 +354,7 @@ async function handleUpdate(update, env) {
         report,
         sendDocument,
         sendMessage,
+        sendReportAlbum,
       );
     }
     if (name.endsWith(".rptrelay")) {
@@ -536,7 +551,7 @@ async function deliverWorkout(env, senderChatId, message, delivery) {
       env,
       route.trainer_chat_id,
       delivery.reportPdf,
-      `Next-Set-${delivery.sessionId}.pdf`,
+      `Next Set-${delivery.sessionId}.pdf`,
       "application/pdf",
       caption,
     );
@@ -550,8 +565,8 @@ async function deliverWorkout(env, senderChatId, message, delivery) {
     env,
     route.trainer_chat_id,
     delivery.resultPackage,
-    `Next-Set-${delivery.packageId}.rptresult`,
-    "application/vnd.reptrack.result",
+    `Next Set-${delivery.packageId}.rptresult`,
+    "application/vnd.next-set.result",
     "Зашифрованный пакет импорта. Открой файл в Next Set и подтверди импорт после просмотра.",
   );
   await env.DB.prepare(
@@ -604,8 +619,8 @@ async function deliverProgram(env, senderChatId, bytes, header) {
     env,
     route.trainee_chat_id,
     bytes,
-    `Next-Set-${header.packageId}.rptprogram`,
-    "application/vnd.reptrack.program",
+    `Next Set-${header.packageId}.rptprogram`,
+    "application/vnd.next-set.program",
     `Тренер отправил зашифрованную программу, версия ${header.programVersion}. Открой файл в Next Set, чтобы посмотреть изменения и решить, принимать ли их.`,
   );
   await env.DB.prepare(
@@ -792,8 +807,24 @@ async function sendDocument(env, chatId, bytes, name, mime, caption) {
   const form = new FormData();
   form.set("chat_id", String(chatId));
   form.set("caption", cleanText(caption, 1000));
-  form.set("document", new File([bytes], name, { type: mime }));
+  form.set("document", new File([bytes], name, { type: mime }), name);
   await telegramCall(env, "sendDocument", form);
+}
+
+async function sendReportAlbum(env, chatId, files) {
+  const form = new FormData();
+  form.set("chat_id", String(chatId));
+  const media = files.map(({ bytes, name, mime, caption }, index) => {
+    const key = "report" + index;
+    form.set(key, new File([bytes], name, { type: mime }), name);
+    return {
+      type: "document",
+      media: "attach://" + key,
+      ...(caption ? { caption: cleanText(caption, 1000) } : {}),
+    };
+  });
+  form.set("media", JSON.stringify(media));
+  await telegramCall(env, "sendMediaGroup", form);
 }
 
 async function sendMessage(env, chatId, text) {

@@ -11,6 +11,18 @@ data class ProgressMetrics(
 enum class ProgressMetric { MAX_WEIGHT, MAX_REPS, ESTIMATED_ONE_REP_MAX }
 data class ProgressPoint(val sessionId: String, val timestamp: Long, val value: Double)
 
+internal fun workoutWeightRecords(session: TrainingSession, history: List<TrainingSession>): Map<String, Double> {
+    val endedAt = session.endedAt ?: return emptyMap()
+    val previous = history.filter { it.ownerId == session.ownerId && it.id != session.id }
+    return session.exercises.map { it.name }.distinct().mapNotNull { name ->
+        val previousBest = calculateProgress(previous, name, untilEpochMillis = endedAt).maxWeightKg
+            ?: return@mapNotNull null
+        val currentBest = calculateProgress(listOf(session), name).maxWeightKg
+            ?: return@mapNotNull null
+        if (currentBest > previousBest) name to currentBest else null
+    }.toMap()
+}
+
 /** Uses completed, non-skipped working sets only; Epley is shown only for 1–10 reps. */
 internal fun calculateProgress(
     sessions: List<TrainingSession>,
@@ -20,7 +32,9 @@ internal fun calculateProgress(
 ): ProgressMetrics {
     val period = sessions.filter { session ->
         val at = session.endedAt ?: session.startedAt
-        session.status == SessionStatus.COMPLETED && (fromEpochMillis == null || at >= fromEpochMillis) && (untilEpochMillis == null || at < untilEpochMillis)
+        session.status == SessionStatus.COMPLETED &&
+            (fromEpochMillis == null || at >= fromEpochMillis) &&
+            (untilEpochMillis == null || at < untilEpochMillis)
     }
     val sets = period.asSequence().flatMap { it.exercises.asSequence() }
         .filter { !it.skipped && it.tracksLoad && (exerciseName == null || it.name == exerciseName) }
@@ -33,7 +47,20 @@ internal fun calculateProgress(
         val count = set.reps.toIntOrNull() ?: return@mapNotNull null
         if (weight > 0.0 && count in 1..10) weight * (1.0 + count / 30.0) else null
     }
-    val relevantSessions = if (exerciseName == null) period.size else period.count { s -> s.exercises.any { e -> e.name == exerciseName && e.tracksLoad && !e.skipped && e.sets.any { it.done && !it.skipped && it.kind == SetKind.WORK } } }
+    val relevantSessions = if (exerciseName ==
+        null
+    ) {
+        period.size
+    } else {
+        period.count { s ->
+            s.exercises.any { e ->
+                e.name == exerciseName &&
+                    e.tracksLoad &&
+                    !e.skipped &&
+                    e.sets.any { it.done && !it.skipped && it.kind == SetKind.WORK }
+            }
+        }
+    }
     return ProgressMetrics(relevantSessions, sets.size, loads.maxOrNull(), reps.maxOrNull(), e1rms.maxOrNull())
 }
 
@@ -69,7 +96,6 @@ internal fun calculateProgressSeries(
     }
     .sortedBy { it.timestamp }
     .toList()
-
 
 /** Recorded weight × repetitions for completed working sets. */
 internal fun SessionExercise.workingVolumeKg(): Double {

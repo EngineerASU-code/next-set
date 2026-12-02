@@ -99,7 +99,9 @@ class DiaryRepositoryInstrumentedTest {
         val name = "migration-v5-${UUID.randomUUID()}.db"
         val legacy = context.openOrCreateDatabase(name, 0, null)
         legacy.execSQL("CREATE TABLE app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        legacy.execSQL("CREATE TABLE profiles(id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, created_at INTEGER NOT NULL, last_imported_at INTEGER)")
+        legacy.execSQL(
+            "CREATE TABLE profiles(id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, created_at INTEGER NOT NULL, last_imported_at INTEGER)",
+        )
         legacy.execSQL(
             "CREATE TABLE pairing_pending(invite_id TEXT PRIMARY KEY,link_id TEXT NOT NULL,local_profile_id TEXT NOT NULL,role TEXT NOT NULL,remote_device_id TEXT,private_alias TEXT,wrapped_secret BLOB,fingerprint TEXT,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL)",
         )
@@ -308,11 +310,23 @@ class DiaryRepositoryInstrumentedTest {
 
     @Test
     fun versionOneBackupStillRestoresAsPersonalProfile() {
-        val json = """{"format":"reptrack-backup","version":1,"plans":[],"sessions":[],"settings":{""" +
-            """"weightUnit":"KG","theme":"PURPLE_PRO","restTimerEnabled":true}}"""
-        val archive = decodeDiaryArchive(json.toByteArray(Charsets.UTF_8))
-        assertEquals(listOf(personalProfileId), archive.profiles.map { it.id })
-        assertEquals(personalProfileId, archive.activeProfileId)
+        // Synthetic backup encrypted with the original RPBK header and version-one JSON.
+        val container = java.util.Base64.getDecoder().decode(
+            "UlBCSwEBAQEBAQEBAQEBAQEBAQEBAgICAgICAgICAgICxWKO4Jt6VQiv8ZVaEh5mO1eC0VdD12jVL0fz4RGnctS0c3cqwRzEZI06/" +
+                "o7oPjhgj2YynawN9I4wGqEluSDtu/6Ko3g3jym7cAEcpKuDuc0SexCLo+UTeYRETgKIgvKBjI0r8rbBEozNGdF7b+FjmhwcDq" +
+                "TO6zUubT5ke9PVeq0RIt1MzqYMvmeow+G1rPfpfKl0eLk6THVvkPLzCQ==",
+        )
+        val name = "legacy-backup-${UUID.randomUUID()}.db"
+        val repository = DiaryRepository(context, name)
+        try {
+            repository.restoreEncryptedBackup(container, "legacy-test-passphrase")
+            val restored = repository.load()
+            assertEquals(listOf(personalProfileId), restored.profiles.map { it.id })
+            assertEquals(personalProfileId, restored.activeProfileId)
+        } finally {
+            repository.close()
+            context.deleteDatabase(name)
+        }
     }
 
     @Test
@@ -539,7 +553,7 @@ class DiaryRepositoryInstrumentedTest {
 
             val bundleBytes = GZIPInputStream(ByteArrayInputStream(delivery)).use { it.readBytes() }
             val bundle = org.json.JSONObject(bundleBytes.toString(Charsets.UTF_8))
-            assertEquals("reptrack-telegram-delivery", bundle.getString("format"))
+            assertEquals("next-set-telegram-delivery", bundle.getString("format"))
             assertEquals("Push", bundle.getString("planName"))
             assertTrue(Base64.getDecoder().decode(bundle.getString("reportPdf")).toString(Charsets.US_ASCII).startsWith("%PDF"))
             val resultPackage = Base64.getDecoder().decode(bundle.getString("resultPackage"))

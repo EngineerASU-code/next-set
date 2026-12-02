@@ -181,7 +181,7 @@ internal object ExchangeCrypto {
     }
 
     fun encodePairing(pairing: PairingFile): ByteArray = JSONObject()
-        .put("format", "reptrack-invite").put("version", 1).put("kind", pairing.kind)
+        .put("format", "next-set-invite").put("version", 1).put("kind", pairing.kind)
         .put("inviteId", pairing.inviteId).put("linkId", pairing.linkId).put("deviceId", pairing.deviceId)
         .put("publicKey", pairing.publicKey).put("createdAt", pairing.createdAt).put("expiresAt", pairing.expiresAt)
         .toString().toByteArray(Charsets.UTF_8)
@@ -189,7 +189,9 @@ internal object ExchangeCrypto {
     fun decodePairing(bytes: ByteArray, now: Long = System.currentTimeMillis()): PairingFile {
         require(bytes.size in 1..64_000) { "Файл приглашения слишком большой" }
         val json = JSONObject(bytes.toString(Charsets.UTF_8))
-        require(json.optString("format") == "reptrack-invite" && json.optInt("version") == 1) { "Неизвестный формат приглашения" }
+        require(json.optString("format") in setOf("next-set-invite", "reptrack-invite") && json.optInt("version") == 1) {
+            "Неизвестный формат приглашения"
+        }
         val kind = json.getString("kind")
         require(kind == "request" || kind == "response") { "Неизвестный тип приглашения" }
         val pairing =
@@ -237,7 +239,7 @@ internal object ExchangeCrypto {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(secret, "AES"), GCMParameterSpec(tagBits, nonce))
         cipher.updateAAD(aad)
-        val root = JSONObject().put("format", "reptrack-exchange").put("version", 1)
+        val root = JSONObject().put("format", "next-set-exchange").put("version", 1)
             .put("aad", Base64.getEncoder().encodeToString(aad))
             .put("nonce", Base64.getEncoder().encodeToString(nonce))
             .put("ciphertext", Base64.getEncoder().encodeToString(cipher.doFinal(payload)))
@@ -261,7 +263,9 @@ internal object ExchangeCrypto {
     fun peekHeader(bytes: ByteArray, now: Long = System.currentTimeMillis()): ExchangeHeader {
         require(bytes.size in 1..maxExchangeBytes) { "Пакет слишком большой или пустой" }
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
-        require(root.optString("format") == "reptrack-exchange" && root.optInt("version") == 1) { "Неизвестный формат пакета" }
+        require(root.optString("format") in setOf("next-set-exchange", "reptrack-exchange") && root.optInt("version") == 1) {
+            "Неизвестный формат пакета"
+        }
         val aad = Base64.getDecoder().decode(root.getString("aad"))
         require(aad.size <= 4096) { "Некорректные метаданные пакета" }
         val nonce = Base64.getDecoder().decode(root.getString("nonce"))

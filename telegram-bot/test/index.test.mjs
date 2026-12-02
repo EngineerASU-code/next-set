@@ -161,7 +161,7 @@ test("ambiguous sendDocument success is retried at least once and can duplicate 
     programVersion: null,
   };
   const encrypted = {
-    format: "reptrack-exchange",
+    format: "next-set-exchange",
     version: 1,
     aad: Buffer.from(JSON.stringify(header)).toString("base64"),
     nonce: Buffer.alloc(12).toString("base64"),
@@ -170,7 +170,7 @@ test("ambiguous sendDocument success is retried at least once and can duplicate 
   const fileBytes = gzipSync(
     Buffer.from(
       JSON.stringify({
-        format: "reptrack-telegram-delivery",
+        format: "next-set-telegram-delivery",
         version: 1,
         linkId,
         packageId,
@@ -342,14 +342,14 @@ test("ambiguous sendDocument success is retried at least once and can duplicate 
     assert.equal((await request()).status, 200);
     assert.equal(forwards.get(packageId).status, "DONE");
     assert.deepEqual(documentAttempts, [
-      `Next-Set-${sessionId}.pdf`,
-      `Next-Set-${packageId}.rptresult`,
-      `Next-Set-${packageId}.rptresult`,
+      `Next Set-${sessionId}.pdf`,
+      `Next Set-${packageId}.rptresult`,
+      `Next Set-${packageId}.rptresult`,
     ]);
     assert.deepEqual(acceptedDocuments, [
-      `Next-Set-${sessionId}.pdf`,
-      `Next-Set-${packageId}.rptresult`,
-      `Next-Set-${packageId}.rptresult`,
+      `Next Set-${sessionId}.pdf`,
+      `Next Set-${packageId}.rptresult`,
+      `Next Set-${packageId}.rptresult`,
     ]);
   } finally {
     globalThis.fetch = originalFetch;
@@ -360,7 +360,7 @@ test("route registration parses role and link identity", () => {
   const registration = parseRouteRegistration(
     new TextEncoder().encode(
       JSON.stringify({
-        format: "reptrack-telegram-route",
+        format: "next-set-telegram-route",
         version: 1,
         linkId,
         role: "TRAINER",

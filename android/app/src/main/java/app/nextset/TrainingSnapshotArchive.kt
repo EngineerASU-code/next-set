@@ -17,7 +17,8 @@ internal data class TrainingSnapshot(
     val sessions: List<TrainingSession>,
 )
 
-private const val snapshotFormat = "reptrack-training-snapshot"
+private const val snapshotFormat = "next-set-training-snapshot"
+private const val legacySnapshotFormat = "reptrack-training-snapshot"
 private const val snapshotVersion = 1
 private val snapshotIdPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
@@ -51,7 +52,9 @@ internal fun encodeTrainingSnapshot(snapshot: TrainingSnapshot): ByteArray {
 internal fun decodeTrainingSnapshot(bytes: ByteArray): TrainingSnapshot {
     require(bytes.size in 1..maxExchangePayloadBytes) { "Снимок слишком большой или пустой" }
     val root = JSONObject(bytes.toString(Charsets.UTF_8))
-    require(root.optString("format") == snapshotFormat && root.optInt("version") == snapshotVersion) { "Неизвестный формат снимка" }
+    require(root.optString("format") in setOf(snapshotFormat, legacySnapshotFormat) && root.optInt("version") == snapshotVersion) {
+        "Неизвестный формат снимка"
+    }
     val scopeJson = root.optJSONObject("scope") ?: error("В снимке отсутствует охват")
     val scope = when (scopeJson.optString("type")) {
         "session" -> TrainingSnapshotScope.SingleSession(scopeJson.requireSnapshotString("sessionId", 128))
