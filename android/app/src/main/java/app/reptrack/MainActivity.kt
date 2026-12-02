@@ -1050,6 +1050,15 @@ private fun PrimaryActionButton(
     }
 }
 
+private val restDayPhrases = listOf(
+    "Сегодня день ебейшего отдыха",
+    "Сегодня качаем чилл",
+    "По плану — охуенно отдохнуть",
+    "Диван зовёт. Мышцы одобряют",
+    "Сегодня рекорд по отдыху",
+    "Мышцы растут, ты кайфуешь",
+)
+
 @Composable
 private fun HomeScreen(
     state: DiarySnapshot,
@@ -1096,7 +1105,7 @@ private fun HomeScreen(
                     ) {
                         Text(
                             if (showPlanHelp) "Создай тренировку в Зале, добавь её в план и утверди расписание. Начни совершенствовать себя!"
-                            else "Сегодня день ебейшего отдыха",
+                            else restDayPhrases[Math.floorMod(today.toEpochDay(), restDayPhrases.size.toLong()).toInt()],
                             Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold,
                         )
                     }
