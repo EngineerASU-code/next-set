@@ -89,9 +89,11 @@ test("start menu and slash commands explain connecting a coach and sending a wor
   const { message, press, requests } = setup(t);
   await message(11, "Анна", "/start");
   assert.deepEqual(
-    requests.at(-1).body.reply_markup.inline_keyboard.map((row) =>
-      row.map((button) => button.text),
-    ),
+    requests
+      .at(-1)
+      .body.reply_markup.inline_keyboard.map((row) =>
+        row.map((button) => button.text),
+      ),
     [
       ["Подключить тренера"],
       ["Отправить тренировку"],

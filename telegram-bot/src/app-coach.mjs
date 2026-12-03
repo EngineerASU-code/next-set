@@ -383,9 +383,7 @@ export async function handleAppTelegram(update, env, call) {
   if (/^\/start(?:@\w+)?$/.test(message?.text ?? "")) {
     await say(
       "Привет! Я Страхующий из Next Set. Здесь спортсмен отправляет отчёты о тренировках, а тренер получает их в личном чате.",
-      [
-        { text: "Подключить тренера", callback_data: "coach_connect" },
-      ],
+      [{ text: "Подключить тренера", callback_data: "coach_connect" }],
       chatId,
       [
         [{ text: "Отправить тренировку", callback_data: "coach_workout" }],
@@ -407,7 +405,9 @@ export async function handleAppTelegram(update, env, call) {
         : null;
   if (guide) {
     if (callback)
-      await call(env, "answerCallbackQuery", { callback_query_id: callback.id });
+      await call(env, "answerCallbackQuery", {
+        callback_query_id: callback.id,
+      });
     await say(guide);
     return true;
   }
