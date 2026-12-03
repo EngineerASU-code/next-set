@@ -4,11 +4,14 @@ package app.nextset
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.Window
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -20,6 +23,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -35,10 +40,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -52,18 +60,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -145,6 +156,38 @@ internal fun paletteFor(theme: DiaryTheme) = when (theme) {
         Color(0xFFF1F3F5),
     )
 }
+
+@Composable
+private fun ThemedSpotterIcon() {
+    val palette = LocalPalette.current
+    val colorFilter = remember(palette) {
+        val background = palette.background
+        val highlight = palette.secondary
+        val red = highlight.red - background.red
+        val green = highlight.green - background.green
+        val blue = highlight.blue - background.blue
+
+        // Map the artwork's luminance to the palette while preserving the original shading.
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    .2126f * red, .7152f * red, .0722f * red, 0f, background.red * 255f,
+                    .2126f * green, .7152f * green, .0722f * green, 0f, background.green * 255f,
+                    .2126f * blue, .7152f * blue, .0722f * blue, 0f, background.blue * 255f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    }
+
+    Image(
+        painter = painterResource(R.drawable.next_set_spotter),
+        contentDescription = null,
+        modifier = Modifier.size(30.dp).clip(CircleShape),
+        colorFilter = colorFilter,
+    )
+}
+
 internal fun DiaryTheme.title() = when (this) {
     DiaryTheme.PURPLE_PRO -> "Purple Pro"
     DiaryTheme.LIME_ENERGY -> "Lime Energy"
@@ -184,8 +227,8 @@ private val onboardingStory = listOf(
     ),
     OnboardingStoryStep(
         "План",
-        "Календарь плана",
-        "Календарь показывает распределение тренировок по дням. Если он свёрнут, нажми на его заголовок, чтобы раскрыть расписание и проверить выбранные даты.",
+        "Список программ",
+        "Нажми на название программы, чтобы раскрыть тренировки и расписание. Действующая программа отмечена в списке.",
     ),
     OnboardingStoryStep(
         "Главная",
@@ -230,16 +273,25 @@ private val tabIcons = listOf(NavigationIcon.HOME, NavigationIcon.GYM, Navigatio
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                TelegramCredentialStore.migrate(getSharedPreferences("telegram_profile", MODE_PRIVATE))
+            }
+        }
         setContent {
             val vm: DiaryViewModel = viewModel()
-            NextSetApp(vm)
+            NextSetApp(vm, window)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NextSetApp(vm: DiaryViewModel) {
+private fun NextSetApp(vm: DiaryViewModel, window: Window) {
     val state by vm.snapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val onboardingPreferences = remember(context) {
@@ -312,6 +364,12 @@ private fun NextSetApp(vm: DiaryViewModel) {
     }
 
     val palette = paletteFor(state.settings.theme)
+    SideEffect {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = palette.light
+            isAppearanceLightNavigationBars = palette.light
+        }
+    }
     val recordPreferences = rememberRecordPreferences(state.activeProfileId)
     val programStore = rememberWorkoutPrograms(state.activeProfileId)
     val activeProgram = programStore.active
@@ -334,10 +392,12 @@ private fun NextSetApp(vm: DiaryViewModel) {
         if (completed > 0) {
             completedToday[template.id] = completed - 1
             false
-        } else true
+        } else {
+            true
+        }
     }
     val workoutOpen = tab == "Зал" && state.activeSession != null && exerciseScreen == null && !catalogScreen
-    val showBottomNavigation = !workoutOpen && exerciseScreen == null && !catalogScreen
+    val showBottomNavigation = exerciseScreen == null && !catalogScreen
     val canGoBack = exerciseScreen != null || catalogScreen || historyTarget != null || tab != "Главная"
     fun goBack() {
         when {
@@ -401,7 +461,7 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Image(painterResource(R.drawable.next_set_spotter), contentDescription = null, modifier = Modifier.size(30.dp).clip(CircleShape))
+                                    ThemedSpotterIcon()
                                     Spacer(Modifier.width(8.dp))
                                     Text("Next ", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
                                     Text("Set", color = LocalPalette.current.secondary, fontWeight = FontWeight.Bold)
@@ -436,7 +496,7 @@ private fun NextSetApp(vm: DiaryViewModel) {
                             }
                         },
                         actions = {
-                            if (!workoutOpen && exerciseScreen == null && !catalogScreen) {
+                            if (showBottomNavigation) {
                                 IconButton(
                                     onClick = {
                                         navigate("Обмен")
@@ -446,7 +506,9 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                     }.then(
                                         if (showFirstRunGuide && onboardingStep in 10..11) {
                                             Modifier.border(2.dp, LocalPalette.current.secondary, CircleShape)
-                                        } else Modifier,
+                                        } else {
+                                            Modifier
+                                        },
                                     ).testTag("open-exchange"),
                                 ) { NavigationGlyph(NavigationIcon.EXCHANGE) }
                                 IconButton(
@@ -458,7 +520,9 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                     }.then(
                                         if (showFirstRunGuide && onboardingStory.getOrNull(onboardingStep)?.tab == "Настройки") {
                                             Modifier.border(2.dp, LocalPalette.current.secondary, CircleShape)
-                                        } else Modifier,
+                                        } else {
+                                            Modifier
+                                        },
                                     ).testTag("open-settings"),
                                 ) { NavigationGlyph(NavigationIcon.SETTINGS) }
                             }
@@ -470,7 +534,9 @@ private fun NextSetApp(vm: DiaryViewModel) {
                     )
                 },
                 bottomBar = {
-                    Column {
+                    val workoutSession = state.activeSession?.takeIf { workoutOpen || (tab == "Зал" && exerciseScreen != null) }
+                    val navigationInsets = Modifier.navigationBarsPadding()
+                    Column(if (workoutSession != null) navigationInsets.imePadding() else navigationInsets) {
                         if (showFirstRunGuide && !state.loading && state.activeSession == null) {
                             FirstRunGuidePanel(
                                 step = onboardingStep,
@@ -479,73 +545,73 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                 onSkip = ::dismissFirstRunGuide,
                             )
                         }
+                        if (workoutSession != null) {
+                            WorkoutBottomBar(workoutSession, tick, pause = vm::pauseRest, resume = vm::resumeRest, skip = vm::skipRest) {
+                                confirm = "finish"
+                            }
+                        }
                         if (showBottomNavigation) {
-                        val navigationModifier = Modifier.fillMaxWidth().background(
-                            LocalPalette.current.background,
-                        ).navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp)
-                        val largeFont = LocalDensity.current.fontScale >= 1.5f
-                        val navigationItem: @Composable (Int, Modifier) -> Unit = { index, itemModifier ->
-                            val item = tabs[index]
-                            val selected = tab == item
-                            val onboardingTarget = showFirstRunGuide && onboardingStory.getOrNull(onboardingStep)?.tab == item
-                            val tag = listOf("home", "gym", "plan", "progress", "history")[index]
-                            Column(
-                                itemModifier.heightIn(min = 56.dp)
-                                    .then(
-                                        if (onboardingTarget) {
-                                            Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(12.dp))
-                                        } else Modifier,
-                                    )
-                                    .semantics {
-                                        contentDescription = item
-                                        this.selected = selected
-                                    }
-                                    .clickable(interactionSource = null, indication = null) { selectTab(item) }
-                                    .testTag("nav-$tag")
-                                    .padding(vertical = 5.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Box(
-                                    Modifier.size(
-                                        30.dp,
-                                    ).background(
-                                        if (selected) LocalPalette.current.accent.copy(alpha = .18f) else Color.Transparent,
-                                        CircleShape,
-                                    ),
-                                    contentAlignment = Alignment.Center,
+                            val navigationModifier = Modifier.fillMaxWidth().background(
+                                LocalPalette.current.background,
+                            ).padding(horizontal = 4.dp, vertical = 4.dp)
+                            val largeFont = LocalDensity.current.fontScale >= 1.5f
+                            val navigationItem: @Composable (Int, Modifier) -> Unit = { index, itemModifier ->
+                                val item = tabs[index]
+                                val selected = tab == item
+                                val onboardingTarget = showFirstRunGuide && onboardingStory.getOrNull(onboardingStep)?.tab == item
+                                val tag = listOf("home", "gym", "plan", "progress", "history")[index]
+                                Column(
+                                    itemModifier.heightIn(min = 56.dp)
+                                        .then(
+                                            if (onboardingTarget) {
+                                                Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(12.dp))
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .semantics {
+                                            contentDescription = item
+                                            this.selected = selected
+                                        }
+                                        .clickable(interactionSource = null, indication = null) { selectTab(item) }
+                                        .testTag("nav-$tag")
+                                        .padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
-                                    CompositionLocalProvider(
-                                        LocalContentColor provides
-                                            if (selected) LocalPalette.current.secondary else LocalPalette.current.muted,
+                                    Box(
+                                        Modifier.size(
+                                            30.dp,
+                                        ).background(
+                                            if (selected) LocalPalette.current.accent.copy(alpha = .18f) else Color.Transparent,
+                                            CircleShape,
+                                        ),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        NavigationGlyph(tabIcons[index])
+                                        CompositionLocalProvider(
+                                            LocalContentColor provides
+                                                if (selected) LocalPalette.current.secondary else LocalPalette.current.muted,
+                                        ) {
+                                            NavigationGlyph(tabIcons[index])
+                                        }
                                     }
+                                    Text(
+                                        item,
+                                        color = if (selected) LocalPalette.current.secondary else LocalPalette.current.muted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 2,
+                                        modifier = Modifier.testTag("nav-label-$tag"),
+                                    )
                                 }
-                                Text(
-                                    item,
-                                    color = if (selected) LocalPalette.current.secondary else LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 2,
-                                    modifier = Modifier.testTag("nav-label-$tag"),
-                                )
                             }
-                        }
-                        if (largeFont) {
-                            Column(navigationModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(Modifier.fillMaxWidth()) { (0..2).forEach { navigationItem(it, Modifier.weight(1f)) } }
-                                Row(Modifier.fillMaxWidth()) { (3..4).forEach { navigationItem(it, Modifier.weight(1f)) } }
-                            }
-                        } else {
-                            Row(navigationModifier, horizontalArrangement = Arrangement.SpaceEvenly) {
-                                tabs.indices.forEach { navigationItem(it, Modifier.weight(1f)) }
-                            }
-                        }
-                        } else if (workoutOpen || (tab == "Зал" && exerciseScreen != null)) {
-                            state.activeSession?.let {
-                                WorkoutBottomBar(it, tick, pause = vm::pauseRest, resume = vm::resumeRest, skip = vm::skipRest) {
-                                    confirm =
-                                        "finish"
+                            if (largeFont) {
+                                Column(navigationModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(Modifier.fillMaxWidth()) { (0..2).forEach { navigationItem(it, Modifier.weight(1f)) } }
+                                    Row(Modifier.fillMaxWidth()) { (3..4).forEach { navigationItem(it, Modifier.weight(1f)) } }
+                                }
+                            } else {
+                                Row(navigationModifier, horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    tabs.indices.forEach { navigationItem(it, Modifier.weight(1f)) }
                                 }
                             }
                         }
@@ -568,7 +634,12 @@ private fun NextSetApp(vm: DiaryViewModel) {
                             val templateExercise = state.plans.asSequence().flatMap { it.exercises.asSequence() }
                                 .firstOrNull { it.id == templateExerciseId }
                             ExerciseDetailScreen(
-                                exerciseScreen!!, state, vm, tick, Modifier.fillMaxSize(), templateExercise,
+                                exerciseScreen!!,
+                                state,
+                                vm,
+                                tick,
+                                Modifier.fillMaxSize(),
+                                templateExercise,
                                 onBack = { exerciseScreen = null },
                             ) { id ->
                                 historyTarget = id
@@ -597,12 +668,16 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                     catalogTargetPlanId = null
                                     catalogScreen = false
                                 },
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
                             )
                         } else {
                             when (tab) {
                                 "Зал" -> GymScreen(
-                                    state, vm, Modifier.fillMaxSize(), onboardingStep, { confirm = it },
+                                    state,
+                                    vm,
+                                    Modifier.fillMaxSize(),
+                                    onboardingStep,
+                                    { confirm = it },
                                     openCatalog = { templateId ->
                                         catalogSelectedNames = emptyList()
                                         catalogQuery = ""
@@ -627,7 +702,10 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                     },
                                     Modifier.fillMaxSize(),
                                     state.activeProfile?.kind == ProfileKind.PERSONAL,
-                                    { id -> reportSessionId = id; navigate("Обмен") },
+                                    { id ->
+                                        reportSessionId = id
+                                        navigate("Обмен")
+                                    },
                                     { vm.deleteHistoryEntry(it) }, { vm.clearHistory() },
                                 ) { openExercise(it) }
                                 "Прогресс" -> ProgressScreen(state, Modifier.fillMaxSize()) { id ->
@@ -636,7 +714,15 @@ private fun NextSetApp(vm: DiaryViewModel) {
                                 }
                                 "Настройки" -> ScreenColumn(Modifier.fillMaxSize()) {
                                     ScreenTitle("Настройки", "Локальные параметры приложения")
-                                    DiaryPreferences(state.settings, recordPreferences, (exerciseCatalog.map { it.name } + state.history.flatMap { session -> session.exercises.map { it.name } }).distinct().sorted(), vm)
+                                    DiaryPreferences(
+                                        state.settings,
+                                        recordPreferences,
+                                        (
+                                            exerciseCatalog.map { it.name } +
+                                                state.history.flatMap { session -> session.exercises.map { it.name } }
+                                            ).distinct().sorted(),
+                                        vm,
+                                    )
                                 }
                                 "Обмен" -> PersonalExchangeScreen(state, vm, Modifier.fillMaxSize(), reportSessionId) {
                                     reportSessionId = null
@@ -660,7 +746,13 @@ private fun NextSetApp(vm: DiaryViewModel) {
                 onDismissRequest = { confirm = null },
                 title = { Text(if (finishing) "Завершить тренировку?" else "Отменить тренировку?") },
                 text = {
-                    Text(if (finishing) "Тренировка появится в истории." else "Отменённая тренировка не попадёт в аналитику.")
+                    Text(
+                        if (finishing) {
+                            "Завершённая тренировка появится в истории. При отмене результат не сохранится."
+                        } else {
+                            "Отменённая тренировка не попадёт в аналитику."
+                        },
+                    )
                 },
                 confirmButton = {
                     Button(onClick = {
@@ -679,10 +771,21 @@ private fun NextSetApp(vm: DiaryViewModel) {
                         Text(if (finishing) "Завершить" else "Отменить сессию")
                     }
                 },
-                dismissButton = { TextButton(onClick = { confirm = null }) { Text("Назад") } },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { confirm = null }) { Text("Назад") }
+                        if (finishing) {
+                            TextButton(onClick = {
+                                session?.let { vm.cancel(it.id) }
+                                confirm = null
+                            }) {
+                                Text("Отменить", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                },
             )
         }
-
     }
 }
 
@@ -769,7 +872,7 @@ private fun WorkoutBottomBar(
     Column(
         Modifier.fillMaxWidth().background(
             LocalPalette.current.surface,
-        ).navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        ).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (resting != null) {
@@ -1062,35 +1165,44 @@ private fun HomeScreen(
         needsPlan -> "Составь свой план"
         else -> "Сегодня без тренировки"
     }
-    if (showRest || showPlanHelp) Dialog(onDismissRequest = { showRest = false; showPlanHelp = false }) {
-        Surface(
-            modifier = Modifier.widthIn(max = 320.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = LocalPalette.current.surface,
-        ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (showPlanHelp) {
-                    Text("Начнём тренироваться", color = LocalPalette.current.secondary, style = MaterialTheme.typography.titleMedium)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Image(painterResource(R.drawable.rest_mascot), contentDescription = null, modifier = Modifier.size(92.dp))
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 2.dp),
-                        color = LocalPalette.current.accent.copy(alpha = .18f),
-                    ) {
-                        Text(
-                            if (showPlanHelp) "Создай тренировку в Зале, добавь её в план и утверди расписание. Начни совершенствовать себя!"
-                            else restDayPhrases[Math.floorMod(today.toEpochDay(), restDayPhrases.size.toLong()).toInt()],
-                            Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold,
-                        )
+    if (showRest || showPlanHelp) {
+        Dialog(onDismissRequest = {
+            showRest = false
+            showPlanHelp = false
+        }) {
+            Surface(
+                modifier = Modifier.widthIn(max = 320.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = LocalPalette.current.surface,
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (showPlanHelp) {
+                        Text("Начнём тренироваться", color = LocalPalette.current.secondary, style = MaterialTheme.typography.titleMedium)
                     }
-                }
-                if (showPlanHelp) {
-                    TextButton(onClick = {
-                        navigate("План")
-                        showPlanHelp = false
-                    }, modifier = Modifier.align(Alignment.End)) { Text("Открыть план") }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Image(painterResource(R.drawable.rest_mascot), contentDescription = null, modifier = Modifier.size(92.dp))
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 2.dp),
+                            color = LocalPalette.current.accent.copy(alpha = .18f),
+                        ) {
+                            Text(
+                                if (showPlanHelp) {
+                                    "Создай тренировку в Зале, добавь её в план и утверди расписание. Начни совершенствовать себя!"
+                                } else {
+                                    restDayPhrases[Math.floorMod(today.toEpochDay(), restDayPhrases.size.toLong()).toInt()]
+                                },
+                                Modifier.padding(12.dp),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    if (showPlanHelp) {
+                        TextButton(onClick = {
+                            navigate("План")
+                            showPlanHelp = false
+                        }, modifier = Modifier.align(Alignment.End)) { Text("Открыть план") }
+                    }
                 }
             }
         }
@@ -1119,22 +1231,26 @@ private fun HomeScreen(
                         else -> "Сегодня отдых"
                     },
                     {
-                        if (!starting) when {
-                            active != null -> navigate("Зал")
-                            workoutToday != null -> {
-                                starting = true
-                                vm.start(workoutToday.id) { error ->
-                                    starting = false
-                                    if (error == null) navigate("Зал")
+                        if (!starting) {
+                            when {
+                                active != null -> navigate("Зал")
+                                workoutToday != null -> {
+                                    starting = true
+                                    vm.start(workoutToday.id) { error ->
+                                        starting = false
+                                        if (error == null) navigate("Зал")
+                                    }
                                 }
+                                needsPlan -> showPlanHelp = true
+                                else -> showRest = true
                             }
-                            needsPlan -> showPlanHelp = true
-                            else -> showRest = true
                         }
                     },
                     if (onboardingStep == 6) {
                         Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(16.dp)).padding(2.dp)
-                    } else Modifier,
+                    } else {
+                        Modifier
+                    },
                     "start-workout",
                 )
             }
@@ -1190,8 +1306,11 @@ private fun GymScreen(
             OutlinedButton(
                 onClick = { openCatalog(null) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
-                    if (onboardingStep == 2) Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(14.dp))
-                    else Modifier,
+                    if (onboardingStep == 2) {
+                        Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(14.dp))
+                    } else {
+                        Modifier
+                    },
                 ),
             ) {
                 Text("Каталог упражнений")
@@ -1247,9 +1366,13 @@ private fun GymScreen(
                     modifier = Modifier.testTag("workout-exercise-card"),
                     border = BorderStroke(
                         1.dp,
-                        if (complete) LocalPalette.current.secondary
-                        else if (expanded) LocalPalette.current.accent
-                        else LocalPalette.current.muted.copy(alpha = 0.2f),
+                        if (complete) {
+                            LocalPalette.current.secondary
+                        } else if (expanded) {
+                            LocalPalette.current.accent
+                        } else {
+                            LocalPalette.current.muted.copy(alpha = 0.2f)
+                        },
                     ),
                     colors = CardDefaults.cardColors(
                         containerColor = when {
@@ -1489,11 +1612,19 @@ private fun GymScreen(
             title = { Text("Заменить упражнение") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(exercise.name, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        group?.let { "Основная нагрузка · $it" } ?: "Группа не указана · упражнения из шаблонов",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExerciseArtwork(exercise.name, Modifier.size(48.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(exercise.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                group?.let { "Основная нагрузка · $it" } ?: "Группа не указана · упражнения из шаблонов",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
@@ -1662,10 +1793,10 @@ private fun ExerciseDetailScreen(
     onBack: () -> Unit,
     openSession: (String) -> Unit,
 ) {
-    var selectedTab by rememberSaveable(name) { mutableIntStateOf(0) }
-    val detailScrollState = rememberScrollState()
+    val tabTitles = listOf("Подходы", "Техника", "Мышцы")
+    val pagerState = key(name) { rememberPagerState { tabTitles.size } }
+    val scope = rememberCoroutineScope()
     val largeFont = LocalDensity.current.fontScale >= 1.3f
-    LaunchedEffect(selectedTab) { detailScrollState.scrollTo(0) }
     val guide = remember(name) { exerciseGuideFor(name) }
     val related = state.history.flatMap { session ->
         session.exercises.filter { it.name == name && !it.skipped && it.tracksLoad }.map { session to it }
@@ -1685,364 +1816,372 @@ private fun ExerciseDetailScreen(
 
     Surface(modifier = modifier.fillMaxSize(), color = LocalPalette.current.background) {
         Column {
-            val tabTitles = listOf("Подходы", "Техника", "Мышцы")
             val tabContent: @Composable () -> Unit = {
                 tabTitles.forEachIndexed { index, title ->
                     val tag = listOf("tab-sets", "tab-technique", "tab-muscles")[index]
-                    Tab(selected = selectedTab == index, onClick = {
-                        selectedTab = index
+                    Tab(selected = pagerState.currentPage == index, onClick = {
+                        scope.launch { pagerState.scrollToPage(index) }
                     }, modifier = Modifier.testTag(tag), text = { Text(title) })
                 }
             }
             if (largeFont) {
                 ScrollableTabRow(
-                    selectedTabIndex = selectedTab,
+                    selectedTabIndex = pagerState.currentPage,
                     containerColor = LocalPalette.current.background,
                     edgePadding = 16.dp,
                     tabs = tabContent,
                 )
             } else {
-                TabRow(selectedTabIndex = selectedTab, containerColor = LocalPalette.current.background, tabs = tabContent)
+                TabRow(selectedTabIndex = pagerState.currentPage, containerColor = LocalPalette.current.background, tabs = tabContent)
             }
-            Column(
-                Modifier.weight(1f).verticalScroll(detailScrollState).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (largeFont) {
-                    Text(
-                        name,
-                        modifier = Modifier.fillMaxWidth().testTag("exercise-screen-title"),
-                        color = LocalPalette.current.text,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).testTag("exercise-detail-pager"),
+            ) { page ->
+                val detailScrollState = rememberScrollState()
+                LaunchedEffect(pagerState.settledPage) {
+                    if (pagerState.settledPage != page) detailScrollState.scrollTo(0)
                 }
-                when (selectedTab) {
-                    0 -> {
-                        ExerciseArtwork(name, Modifier.fillMaxWidth().height(190.dp))
-                        templateExercise?.let { exercise ->
-                            val reps = exercise.targetReps.ifBlank { "—" }
-                            Text("По шаблону · ${exercise.plannedSets} × $reps", fontWeight = FontWeight.Bold)
-                        }
-                        val stackSummaryCards = largeFont || LocalConfiguration.current.screenWidthDp <= 400
-                        val previousWorkoutCard: @Composable (Modifier) -> Unit = { cardModifier ->
-                            Card(
-                                cardModifier.clickable(enabled = related.isNotEmpty()) {
-                                    related.firstOrNull()?.first?.id?.let(openSession)
-                                },
-                                colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        "Прошлый раз",
-                                        color = LocalPalette.current.muted,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                    val (session, item) = related.firstOrNull() ?: (null to null)
-                                    Text(
-                                        session?.let {
-                                            date(it.endedAt ?: it.startedAt)
-                                        } ?: "Нет данных",
-                                        color = LocalPalette.current.text,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        item?.sets?.filter {
-                                            it.done && !it.skipped && it.kind == SetKind.WORK
-                                        }?.joinToString(" · ") { "${displayWeight(it.weight, state.settings.weightUnit)}×${it.reps}" }
-                                            ?: "",
-                                        color = LocalPalette.current.muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                        }
-                        val personalRecordCard: @Composable (Modifier) -> Unit = { cardModifier ->
-                            Card(
-                                cardModifier.clickable(enabled = recordEntry != null) {
-                                    recordEntry?.second?.let(openSession)
-                                },
-                                colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        "Личный рекорд",
-                                        color = LocalPalette.current.muted,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                    Text(
-                                        record?.let {
-                                            formatWeight(it, state.settings.weightUnit)
-                                        } ?: "—",
-                                        color = LocalPalette.current.secondary,
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.titleLarge,
-                                    )
-                                    Text(
-                                        "по завершённым подходам",
-                                        color = LocalPalette.current.muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                        }
-                        if (stackSummaryCards) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                previousWorkoutCard(Modifier.fillMaxWidth())
-                                personalRecordCard(Modifier.fillMaxWidth())
-                            }
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                previousWorkoutCard(Modifier.weight(1f))
-                                personalRecordCard(Modifier.weight(1f))
-                            }
-                        }
-                        if (activeExercise != null) {
-                            Text("Текущие подходы", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "№",
-                                    Modifier.width(48.dp),
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                                Text(
-                                    "Вес, ${state.settings.weightUnit.label()}",
-                                    Modifier.weight(1f),
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                                Text(
-                                    "Повторы",
-                                    Modifier.weight(1f),
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                                Spacer(Modifier.width(48.dp))
-                                Spacer(Modifier.width(48.dp))
-                            }
-                            activeExercise.sets.forEachIndexed { index, set ->
-                                SetEditor(index, set, vm, activeExercise.tracksLoad, state.settings.weightUnit, activeExercise.name)
-                            }
-                            OutlinedButton(onClick = {
-                                vm.addSet(activeExercise.id)
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Добавить подход") }
-                        } else {
-                            related.firstOrNull()?.let { (_, latest) ->
-                                Text("Подходы прошлого выполнения", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
-                                latest.sets.filter { it.done && !it.skipped }.forEachIndexed { index, set ->
-                                    Row(
-                                        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text("${index + 1}", Modifier.width(48.dp), color = LocalPalette.current.muted)
-                                        Text(
-                                            displayWeight(set.weight, state.settings.weightUnit).ifBlank {
-                                                "—"
-                                            },
-                                            Modifier.weight(1f),
-                                            color = LocalPalette.current.text,
-                                        )
-                                        Text(set.reps.ifBlank { "—" }, Modifier.weight(1f), color = LocalPalette.current.text)
-                                        Text(
-                                            if (set.kind ==
-                                                SetKind.WORK
-                                            ) {
-                                                "Рабочий"
-                                            } else {
-                                                "Разминка"
-                                            },
-                                            color = LocalPalette.current.muted,
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(detailScrollState).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (largeFont) {
+                        Text(
+                            name,
+                            modifier = Modifier.fillMaxWidth().testTag("exercise-screen-title"),
+                            color = LocalPalette.current.text,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
-                    1 -> {
-                        ExerciseTechniqueMedia(name, Modifier.fillMaxWidth())
-                        if (guide == null) {
-                            Text(
-                                "Инструкция для этого варианта пока не добавлена",
-                                color = LocalPalette.current.text,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "Иллюстрация помогает узнать упражнение, но не заменяет инструкцию.",
-                                color = LocalPalette.current.muted,
-                            )
-                        } else {
-                            Text(guide.equipment, color = LocalPalette.current.muted, style = MaterialTheme.typography.bodySmall)
-                            if (guide.setup.isNotBlank()) {
-                                Text(
-                                    "Исходное положение",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = LocalPalette.current.text,
-                                )
-                                Text(guide.setup, color = LocalPalette.current.text)
+                    when (page) {
+                        0 -> {
+                            ExerciseArtwork(name, Modifier.fillMaxWidth().height(190.dp))
+                            templateExercise?.let { exercise ->
+                                val reps = exercise.targetReps.ifBlank { "—" }
+                                Text("По шаблону · ${exercise.plannedSets} × $reps", fontWeight = FontWeight.Bold)
                             }
-                            Text(
-                                "Техника выполнения",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = LocalPalette.current.text,
-                            )
-                            guide.steps.forEachIndexed { index, step ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                                    Surface(shape = CircleShape, color = LocalPalette.current.accent) {
+                            val stackSummaryCards = largeFont || LocalConfiguration.current.screenWidthDp <= 400
+                            val previousWorkoutCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                                Card(
+                                    cardModifier.clickable(enabled = related.isNotEmpty()) {
+                                        related.firstOrNull()?.first?.id?.let(openSession)
+                                    },
+                                    colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
-                                            "${index + 1}",
-                                            Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                            color = LocalPalette.current.background,
+                                            "Прошлый раз",
+                                            color = LocalPalette.current.muted,
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                        val (session, item) = related.firstOrNull() ?: (null to null)
+                                        Text(
+                                            session?.let {
+                                                date(it.endedAt ?: it.startedAt)
+                                            } ?: "Нет данных",
+                                            color = LocalPalette.current.text,
                                             fontWeight = FontWeight.Bold,
                                         )
-                                    }
-                                    Text(step, Modifier.weight(1f), color = LocalPalette.current.text)
-                                }
-                            }
-                            if (guide.breathing.isNotBlank()) {
-                                Text(
-                                    "Дыхание",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = LocalPalette.current.text,
-                                )
-                                Text(guide.breathing, color = LocalPalette.current.text)
-                            }
-                            if (guide.commonMistakes.isNotEmpty()) {
-                                Text(
-                                    "Частые ошибки",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = LocalPalette.current.text,
-                                )
-                                guide.commonMistakes.forEach { mistake -> Text("• $mistake", color = LocalPalette.current.text) }
-                            }
-                            if (guide.safetyNotes.isNotBlank()) {
-                                Text(
-                                    "Безопасность",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = LocalPalette.current.text,
-                                )
-                                Text(guide.safetyNotes, color = LocalPalette.current.muted)
-                            }
-                            Card(
-                                Modifier.fillMaxWidth().clickable { selectedTab = 2 },
-                                colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        "Целевые мышцы · открыть карту",
-                                        color = LocalPalette.current.text,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(guide.primaryMuscles.joinToString(" · ") { it.label }, color = LocalPalette.current.secondary)
-                                    if (guide.secondaryMuscles.isNotEmpty()) {
                                         Text(
-                                            "Также работают: ${guide.secondaryMuscles.joinToString(" · ") {
-                                                it.label
-                                            }}",
+                                            item?.sets?.filter {
+                                                it.done && !it.skipped && it.kind == SetKind.WORK
+                                            }?.joinToString(" · ") { "${displayWeight(it.weight, state.settings.weightUnit)}×${it.reps}" }
+                                                ?: "",
                                             color = LocalPalette.current.muted,
                                             style = MaterialTheme.typography.bodySmall,
                                         )
                                     }
                                 }
                             }
-                            if (guide.isCatalogEntry) {
-                                Text(
-                                    "Описание подготовлено для каталога Next Set. Иллюстрация носит ознакомительный характер.",
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            } else {
-                                Text(
-                                    "Инструкция подготовлена по материалу ${guide.sourceLabel}.",
-                                    color = LocalPalette.current.muted,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                TextButton(onClick = {
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guide.sourceUrl))) }
-                                }) { Text("Источник: ${guide.sourceLabel}") }
-                            }
-                        }
-                    }
-                    else -> {
-                        if (guide == null) {
-                            ExerciseMediaPlaceholder("Карта мышц не добавлена")
-                            Text("Не определяем группы мышц по одному только названию упражнения.", color = LocalPalette.current.muted)
-                        } else {
-                            ExerciseMuscleMap(
-                                primary = guide.primaryMuscles,
-                                secondary = guide.secondaryMuscles,
-                                primaryColor = LocalPalette.current.accent,
-                                secondaryColor = LocalPalette.current.secondary,
-                                modifier = Modifier.fillMaxWidth().testTag("muscle-map"),
-                            )
-                            Text(
-                                "Основная нагрузка",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = LocalPalette.current.text,
-                            )
-                            guide.primaryMuscles.forEach { group ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            val personalRecordCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                                Card(
+                                    cardModifier.clickable(enabled = recordEntry != null) {
+                                        recordEntry?.second?.let(openSession)
+                                    },
+                                    colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
                                 ) {
-                                    Box(Modifier.size(8.dp).background(LocalPalette.current.accent, CircleShape))
-                                    Text(group.label, color = LocalPalette.current.text, style = MaterialTheme.typography.bodyLarge)
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            "Личный рекорд",
+                                            color = LocalPalette.current.muted,
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                        Text(
+                                            record?.let {
+                                                formatWeight(it, state.settings.weightUnit)
+                                            } ?: "—",
+                                            color = LocalPalette.current.secondary,
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleLarge,
+                                        )
+                                        Text(
+                                            "по завершённым подходам",
+                                            color = LocalPalette.current.muted,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
                                 }
                             }
-                            if (guide.secondaryMuscles.isNotEmpty()) {
+                            if (stackSummaryCards) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    previousWorkoutCard(Modifier.fillMaxWidth())
+                                    personalRecordCard(Modifier.fillMaxWidth())
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    previousWorkoutCard(Modifier.weight(1f))
+                                    personalRecordCard(Modifier.weight(1f))
+                                }
+                            }
+                            if (activeExercise != null) {
+                                Text("Текущие подходы", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "№",
+                                        Modifier.width(48.dp),
+                                        color = LocalPalette.current.muted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    Text(
+                                        "Вес, ${state.settings.weightUnit.label()}",
+                                        Modifier.weight(1f),
+                                        color = LocalPalette.current.muted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    Text(
+                                        "Повторы",
+                                        Modifier.weight(1f),
+                                        color = LocalPalette.current.muted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    Spacer(Modifier.width(48.dp))
+                                    Spacer(Modifier.width(48.dp))
+                                }
+                                activeExercise.sets.forEachIndexed { index, set ->
+                                    SetEditor(index, set, vm, activeExercise.tracksLoad, state.settings.weightUnit, activeExercise.name)
+                                }
+                                OutlinedButton(onClick = {
+                                    vm.addSet(activeExercise.id)
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Добавить подход") }
+                            } else {
+                                related.firstOrNull()?.let { (_, latest) ->
+                                    Text("Подходы прошлого выполнения", color = LocalPalette.current.text, fontWeight = FontWeight.Bold)
+                                    latest.sets.filter { it.done && !it.skipped }.forEachIndexed { index, set ->
+                                        Row(
+                                            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text("${index + 1}", Modifier.width(48.dp), color = LocalPalette.current.muted)
+                                            Text(
+                                                displayWeight(set.weight, state.settings.weightUnit).ifBlank {
+                                                    "—"
+                                                },
+                                                Modifier.weight(1f),
+                                                color = LocalPalette.current.text,
+                                            )
+                                            Text(set.reps.ifBlank { "—" }, Modifier.weight(1f), color = LocalPalette.current.text)
+                                            Text(
+                                                if (set.kind ==
+                                                    SetKind.WORK
+                                                ) {
+                                                    "Рабочий"
+                                                } else {
+                                                    "Разминка"
+                                                },
+                                                color = LocalPalette.current.muted,
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        1 -> {
+                            ExerciseTechniqueMedia(name, Modifier.fillMaxWidth())
+                            if (guide == null) {
                                 Text(
-                                    "Дополнительно",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    "Инструкция для этого варианта пока не добавлена",
+                                    color = LocalPalette.current.text,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    "Иллюстрация помогает узнать упражнение, но не заменяет инструкцию.",
+                                    color = LocalPalette.current.muted,
+                                )
+                            } else {
+                                Text(guide.equipment, color = LocalPalette.current.muted, style = MaterialTheme.typography.bodySmall)
+                                if (guide.setup.isNotBlank()) {
+                                    Text(
+                                        "Исходное положение",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LocalPalette.current.text,
+                                    )
+                                    Text(guide.setup, color = LocalPalette.current.text)
+                                }
+                                Text(
+                                    "Техника выполнения",
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = LocalPalette.current.text,
                                 )
-                                guide.secondaryMuscles.forEach { group ->
+                                guide.steps.forEachIndexed { index, step ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                                        Surface(shape = CircleShape, color = LocalPalette.current.accent) {
+                                            Text(
+                                                "${index + 1}",
+                                                Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                                color = LocalPalette.current.background,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Text(step, Modifier.weight(1f), color = LocalPalette.current.text)
+                                    }
+                                }
+                                if (guide.breathing.isNotBlank()) {
+                                    Text(
+                                        "Дыхание",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LocalPalette.current.text,
+                                    )
+                                    Text(guide.breathing, color = LocalPalette.current.text)
+                                }
+                                if (guide.commonMistakes.isNotEmpty()) {
+                                    Text(
+                                        "Частые ошибки",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LocalPalette.current.text,
+                                    )
+                                    guide.commonMistakes.forEach { mistake -> Text("• $mistake", color = LocalPalette.current.text) }
+                                }
+                                if (guide.safetyNotes.isNotBlank()) {
+                                    Text(
+                                        "Безопасность",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LocalPalette.current.text,
+                                    )
+                                    Text(guide.safetyNotes, color = LocalPalette.current.muted)
+                                }
+                                Card(
+                                    Modifier.fillMaxWidth().clickable { scope.launch { pagerState.scrollToPage(2) } },
+                                    colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            "Целевые мышцы · открыть карту",
+                                            color = LocalPalette.current.text,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(guide.primaryMuscles.joinToString(" · ") { it.label }, color = LocalPalette.current.secondary)
+                                        if (guide.secondaryMuscles.isNotEmpty()) {
+                                            Text(
+                                                "Также работают: ${guide.secondaryMuscles.joinToString(" · ") {
+                                                    it.label
+                                                }}",
+                                                color = LocalPalette.current.muted,
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (guide.isCatalogEntry) {
+                                    Text(
+                                        "Описание подготовлено для каталога Next Set. Иллюстрация носит ознакомительный характер.",
+                                        color = LocalPalette.current.muted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                } else {
+                                    Text(
+                                        "Инструкция подготовлена по материалу ${guide.sourceLabel}.",
+                                        color = LocalPalette.current.muted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    TextButton(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guide.sourceUrl))) }
+                                    }) { Text("Источник: ${guide.sourceLabel}") }
+                                }
+                            }
+                        }
+                        else -> {
+                            if (guide == null) {
+                                ExerciseMediaPlaceholder("Карта мышц не добавлена")
+                                Text("Не определяем группы мышц по одному только названию упражнения.", color = LocalPalette.current.muted)
+                            } else {
+                                ExerciseMuscleMap(
+                                    primary = guide.primaryMuscles,
+                                    secondary = guide.secondaryMuscles,
+                                    primaryColor = LocalPalette.current.accent,
+                                    secondaryColor = LocalPalette.current.secondary,
+                                    modifier = Modifier.fillMaxWidth().testTag("muscle-map"),
+                                )
+                                Text(
+                                    "Основная нагрузка",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = LocalPalette.current.text,
+                                )
+                                guide.primaryMuscles.forEach { group ->
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Box(Modifier.size(8.dp).background(LocalPalette.current.secondary, CircleShape))
+                                        Box(Modifier.size(8.dp).background(LocalPalette.current.accent, CircleShape))
                                         Text(group.label, color = LocalPalette.current.text, style = MaterialTheme.typography.bodyLarge)
                                     }
                                 }
-                            }
-                            Text(
-                                "Зоны на карте — группы из разметки упражнения; схема показывает их расположение, а не точную биомеханику.",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            if (guide.isCatalogEntry) {
+                                if (guide.secondaryMuscles.isNotEmpty()) {
+                                    Text(
+                                        "Дополнительно",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LocalPalette.current.text,
+                                    )
+                                    guide.secondaryMuscles.forEach { group ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Box(Modifier.size(8.dp).background(LocalPalette.current.secondary, CircleShape))
+                                            Text(group.label, color = LocalPalette.current.text, style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                    }
+                                }
                                 Text(
-                                    "Мышечная разметка каталога Next Set · ${guide.muscleSourceName}",
+                                    "Зоны на карте — группы из разметки упражнения; схема показывает их расположение, а не точную биомеханику.",
                                     color = LocalPalette.current.muted,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                            } else {
-                                TextButton(onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(
-                                                Intent.ACTION_VIEW,
-                                                Uri.parse("https://github.com/yuhonas/free-exercise-db/blob/main/dist/exercises.json"),
-                                            ),
-                                        )
+                                if (guide.isCatalogEntry) {
+                                    Text(
+                                        "Мышечная разметка каталога Next Set · ${guide.muscleSourceName}",
+                                        color = LocalPalette.current.muted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                } else {
+                                    TextButton(onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://github.com/yuhonas/free-exercise-db/blob/main/dist/exercises.json"),
+                                                ),
+                                            )
+                                        }
+                                    }) {
+                                        Text("Мышцы: Free Exercise DB · ${guide.muscleSourceName}")
                                     }
-                                }) {
-                                    Text("Мышцы: Free Exercise DB · ${guide.muscleSourceName}")
                                 }
+                                Text(
+                                    "Анатомическая иллюстрация: Surya Mouly / muscle_mapper · MIT",
+                                    color = LocalPalette.current.muted,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
-                            Text(
-                                "Анатомическая иллюстрация: Surya Mouly / muscle_mapper · MIT",
-                                color = LocalPalette.current.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
                         }
                     }
                 }
@@ -2316,7 +2455,6 @@ private fun WorkoutTemplates(
     var exerciseName by remember { mutableStateOf("") }
     var createPlan by remember { mutableStateOf(false) }
     var showPresets by rememberSaveable { mutableStateOf(false) }
-    var presetGroup by rememberSaveable { mutableStateOf<ExerciseMuscleGroup?>(null) }
     var renamePlan by remember { mutableStateOf<TrainingPlan?>(null) }
     var deletePlan by remember { mutableStateOf<TrainingPlan?>(null) }
     var editExercise by remember { mutableStateOf<Pair<TrainingPlan, PlanExercise>?>(null) }
@@ -2327,8 +2465,11 @@ private fun WorkoutTemplates(
         Button(
             onClick = { createPlan = true },
             modifier = Modifier.fillMaxWidth().then(
-                if (onboardingStep == 1) Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(14.dp))
-                else Modifier,
+                if (onboardingStep == 1) {
+                    Modifier.border(2.dp, LocalPalette.current.secondary, RoundedCornerShape(14.dp))
+                } else {
+                    Modifier
+                },
             ),
         ) { Text("Создать тренировку") }
         OutlinedButton(onClick = { showPresets = true }, modifier = Modifier.fillMaxWidth()) {
@@ -2457,45 +2598,24 @@ private fun WorkoutTemplates(
         })
     }
     if (showPresets) {
-        val group = presetGroup
         AlertDialog(
-            onDismissRequest = { showPresets = false; presetGroup = null },
-            title = { Text(group?.presetLabel ?: "Готовые тренировки") },
+            onDismissRequest = { showPresets = false },
+            title = { Text("Готовые тренировки") },
             text = {
-                key(group) {
-                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                        if (group == null) {
-                            workoutPresetsByGroup.keys.forEach { item ->
-                                TextButton(onClick = { presetGroup = item }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(item.presetLabel, Modifier.fillMaxWidth())
-                                }
-                            }
-                        } else {
-                            workoutPresetsByGroup.getValue(group).forEach { preset ->
-                                TextButton(onClick = {
-                                    vm.addWorkoutPreset(preset)
-                                    showPresets = false
-                                    presetGroup = null
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth()) {
-                                        Text(preset.name.substringAfter(" · "))
-                                        Text(
-                                            preset.exercises.joinToString(" · ") { it.name },
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                }
-                            }
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    workoutPresetsByGroup.forEach { (group, preset) ->
+                        TextButton(onClick = {
+                            showPresets = false
+                            vm.addWorkoutPreset(preset) { selectedPlanId = it }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(group.presetLabel, Modifier.fillMaxWidth())
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showPresets = false; presetGroup = null }) { Text("Закрыть") }
+                TextButton(onClick = { showPresets = false }) { Text("Закрыть") }
             },
-            dismissButton = if (group != null) {
-                { TextButton(onClick = { presetGroup = null }) { Text("Группы мышц") } }
-            } else null,
         )
     }
     if (createPlan) {
@@ -2675,23 +2795,43 @@ private fun HistoryScreen(
             ).replaceFirstChar { it.titlecase(Locale.forLanguageTag("ru")) }
         }.forEach { (month, sessions) ->
             Text(month, color = LocalPalette.current.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            sessions.forEach { session -> SessionHistoryCard(session, unit, canSend, { resend(session.id) }, { deleteId = session.id }, openExercise) }
+            sessions.forEach { session ->
+                SessionHistoryCard(session, unit, canSend, { resend(session.id) }, { deleteId = session.id }, openExercise)
+            }
         }
     }
-    if (confirmClear || deleteId != null) AlertDialog(
-        onDismissRequest = { confirmClear = false; deleteId = null },
-        title = { Text(if (confirmClear) "Очистить историю?" else "Удалить тренировку?") },
-        text = { Text(if (confirmClear) "Все записи тренировок текущего профиля будут удалены." else "Запись тренировки будет удалена из истории.") },
-        confirmButton = {
-            TextButton(onClick = {
-                if (confirmClear) clearHistory() else deleteId?.let(deleteEntry)
-                if (confirmClear || deleteId == targetId) clearTarget()
+    if (confirmClear || deleteId != null) {
+        AlertDialog(
+            onDismissRequest = {
                 confirmClear = false
                 deleteId = null
-            }) { Text("Удалить") }
-        },
-        dismissButton = { TextButton(onClick = { confirmClear = false; deleteId = null }) { Text("Отмена") } },
-    )
+            },
+            title = { Text(if (confirmClear) "Очистить историю?" else "Удалить тренировку?") },
+            text = {
+                Text(
+                    if (confirmClear) {
+                        "Все записи тренировок текущего профиля будут удалены."
+                    } else {
+                        "Запись тренировки будет удалена из истории."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (confirmClear) clearHistory() else deleteId?.let(deleteEntry)
+                    if (confirmClear || deleteId == targetId) clearTarget()
+                    confirmClear = false
+                    deleteId = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    deleteId = null
+                }) { Text("Отмена") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -2708,11 +2848,12 @@ private fun SessionHistoryCard(
     Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
-                    expanded = !expanded
-                },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(onClickLabel = if (expanded) "Свернуть тренировку" else "Раскрыть тренировку") {
+                        expanded = !expanded
+                    }.semantics { stateDescription = if (expanded) "Развёрнута" else "Свёрнута" },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(session.planName, fontWeight = FontWeight.Bold, color = LocalPalette.current.text)
@@ -2727,6 +2868,7 @@ private fun SessionHistoryCard(
                     color = LocalPalette.current.secondary,
                     fontWeight = FontWeight.Bold,
                 )
+                DownChevron(Modifier.rotate(if (expanded) 180f else 0f))
             }
             if (expanded) {
                 val duration = workoutDurationMinutes(session)?.let { "$it мин" } ?: "длительность не указана"
@@ -2766,9 +2908,11 @@ private fun SessionHistoryCard(
     }
 }
 
-private fun workoutDurationMinutes(session: TrainingSession): Long? =
-    if (session.comment.contains("время и длительность неизвестны")) null
-    else session.endedAt?.let { (it - session.startedAt).coerceAtLeast(0) / 60000L }
+private fun workoutDurationMinutes(session: TrainingSession): Long? = if (session.comment.contains("время и длительность неизвестны")) {
+    null
+} else {
+    session.endedAt?.let { (it - session.startedAt).coerceAtLeast(0) / 60000L }
+}
 
 private fun russianCount(count: Int, one: String, few: String, many: String): String {
     val remainder100 = count % 100

@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -114,41 +114,34 @@ internal fun ExerciseCatalogContent(
                     ),
                     modifier = Modifier.testTag("catalog-${entry.id}"),
                 ) {
-                    Column(
+                    Row(
                         Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    entry.name,
-                                    color = palette.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(entry.equipment, color = palette.muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (selectForPlan) Checkbox(checked = selected, onCheckedChange = { onToggleSelected(entry.name, it) })
-                            TextButton(onClick = {
-                                onOpenExercise(entry.name)
-                            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Детали") }
-                        }
-                        ExerciseArtwork(entry, Modifier.fillMaxWidth().height(176.dp))
-                        Text(
-                            "Основная нагрузка · ${entry.primaryMuscles.joinToString {
-                                it.compactLabel
-                            }}",
-                            color = palette.secondary,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (entry.secondaryMuscles.isNotEmpty()) {
+                        ExerciseArtwork(entry, Modifier.size(56.dp))
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(
-                                "Дополнительно · ${entry.secondaryMuscles.joinToString {
-                                    it.compactLabel
-                                }}",
-                                color = palette.muted,
+                                entry.name,
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(entry.equipment, color = palette.muted, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                entry.primaryMuscles.joinToString { it.compactLabel },
+                                color = palette.secondary,
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            if (selectForPlan) {
+                                TextButton(onClick = { onOpenExercise(entry.name) }) { Text("Детали") }
+                            }
+                        }
+                        if (selectForPlan) {
+                            Checkbox(checked = selected, onCheckedChange = { onToggleSelected(entry.name, it) })
                         }
                     }
                 }

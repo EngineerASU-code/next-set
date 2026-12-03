@@ -210,7 +210,7 @@ private val baseExerciseCatalog: List<ExerciseCatalogEntry> = listOf(
         listOf(
             ExerciseMuscleGroup.FOREARMS,
         ),
-        "Верхний блок, рукоять", "Встаньте перед блоком, локти расположите у корпуса, возьмитесь за рукоять.",
+        "Верхний блок, прямая рукоять", "Встаньте перед блоком, локти расположите у корпуса, возьмитесь за рукоять.",
         listOf(
             "Разогните руки вниз.",
             "На короткое мгновение остановитесь внизу.",
@@ -1671,6 +1671,10 @@ internal val exerciseCatalog = baseExerciseCatalog + exerciseCatalogVariants(bas
 internal fun normalizeExerciseCatalogLabel(value: String): String =
     value.trim().lowercase(Locale.ROOT).replace('ё', 'е').replace(Regex("[^a-zа-я0-9]+"), " ").trim()
 
+private val exerciseCatalogIdIndex = exerciseCatalog.associateBy(ExerciseCatalogEntry::id)
+
+internal fun resolveStoredExerciseName(name: String): String = exerciseCatalogIdIndex[name.trim()]?.name ?: name
+
 private val exerciseCatalogNameIndex: Map<String, ExerciseCatalogEntry> = exerciseCatalog
     .flatMap { entry -> (listOf(entry.name) + entry.aliases).map { normalizeExerciseCatalogLabel(it) to entry } }
     .groupBy({ it.first }, { it.second })
@@ -1678,7 +1682,7 @@ private val exerciseCatalogNameIndex: Map<String, ExerciseCatalogEntry> = exerci
     .toMap()
 
 internal fun exerciseCatalogEntryForName(name: String): ExerciseCatalogEntry? =
-    exerciseCatalogNameIndex[normalizeExerciseCatalogLabel(name)]
+    exerciseCatalogIdIndex[name.trim()] ?: exerciseCatalogNameIndex[normalizeExerciseCatalogLabel(name)]
 
 internal fun exerciseCatalogReplacements(name: String): List<ExerciseCatalogEntry> {
     val current = exerciseCatalogEntryForName(name) ?: return emptyList()

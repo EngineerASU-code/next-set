@@ -6,8 +6,9 @@ import java.security.SecureRandom
 import java.util.Base64
 import org.json.JSONObject
 
-internal const val telegramRelayBaseUrl = "https://reptrack-telegram-relay-staging.iaprotiv3.workers.dev"
-internal const val telegramBotUrl = "https://t.me/RepTrackStagingBot"
+internal val telegramRelayBaseUrl = BuildConfig.TELEGRAM_RELAY_URL
+internal val telegramBotUrl = BuildConfig.TELEGRAM_BOT_URL
+internal val telegramConfigured get() = telegramRelayBaseUrl.isNotEmpty() && telegramBotUrl.isNotEmpty()
 internal const val telegramReportMime = "application/vnd.next-set.coach"
 
 internal data class TelegramProfile(
@@ -53,6 +54,7 @@ internal object TelegramRelay {
         request(method, path, key, body?.toString()?.toByteArray(Charsets.UTF_8), "application/json")
 
     private fun request(method: String, path: String, key: String, body: ByteArray?, contentType: String): JSONObject {
+        check(telegramConfigured) { "Telegram не настроен для этой сборки." }
         val connection = (URL(telegramRelayBaseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             instanceFollowRedirects = false

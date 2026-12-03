@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
@@ -63,9 +64,22 @@ class VisualAcceptanceTest {
                 compose.waitForIdle()
                 capture("root-$route")
                 if (route == "plan") {
+                    val program = compose.onNodeWithText("Приёмка")
+                    compose.onNodeWithText("Действующая программа").assertIsDisplayed()
+                    compose.onNodeWithText("Расписание").assertDoesNotExist()
+                    capture("C09-plan-collapsed")
+                    program.performClick()
+                    compose.onNodeWithText("Тренировки").assertIsDisplayed()
                     capture("C09-plan")
+                    compose.onNodeWithText("Расписание").performScrollTo().assertIsDisplayed()
+                    capture("C09-plan-schedule")
+                    program.performScrollTo().performClick()
+                    compose.onNodeWithText("Расписание").assertDoesNotExist()
                     compose.onNodeWithTag("nav-gym").performClick()
-                    compose.onAllNodesWithContentDescription("Действия для упражнения", substring = true).onFirst().performScrollTo().performClick()
+                    compose.onAllNodesWithContentDescription(
+                        "Действия для упражнения",
+                        substring = true,
+                    ).onFirst().performScrollTo().performClick()
                     compose.onNodeWithText("Изменить").performClick()
                     compose.onNodeWithText("Подходов в плане").assertIsDisplayed()
                     capture("C09-plan-editor")
@@ -81,7 +95,10 @@ class VisualAcceptanceTest {
                     compose.onNode(hasText("Назад") and hasAnyAncestor(isDialog())).performClick()
                 }
                 if (route == "progress") {
-                    compose.onNodeWithText("1 мес.").assertIsSelected()
+                    compose.onNodeWithText("Период").performScrollTo().performClick()
+                    compose.onNode(
+                        hasText("1 месяц") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true),
+                    ).performClick()
                     compose.onNodeWithTag("progress-chart").performScrollTo().assertIsDisplayed()
                     compose.onNodeWithText("Подходы:", substring = true).assertExists()
                     capture("C11-chart")
@@ -251,7 +268,6 @@ class VisualAcceptanceTest {
         }
     }
 }
-
 
 internal fun approveTodayForAcceptance(context: android.content.Context, snapshot: DiarySnapshot) {
     val template = requireNotNull(snapshot.nextPlan)

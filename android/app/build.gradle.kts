@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -37,6 +39,20 @@ ktlint {
     }
 }
 
+val releaseRelayUrl = providers.gradleProperty("nextSetTelegramRelayUrl").orElse("").get().trim()
+val releaseBotUrl = providers.gradleProperty("nextSetTelegramBotUrl").orElse("").get().trim()
+require(releaseRelayUrl.isBlank() == releaseBotUrl.isBlank()) { "Set both Next Set Telegram URLs together." }
+if (releaseRelayUrl.isNotBlank()) {
+    val relay = URI(releaseRelayUrl)
+    require(relay.scheme == "https" && !relay.host.isNullOrBlank() && relay.rawAuthority == relay.host &&
+        relay.rawPath.isEmpty() && relay.rawQuery == null && relay.rawFragment == null &&
+        !relay.host.equals("reptrack-telegram-relay-staging.iaprotiv3.workers.dev", ignoreCase = true)
+    ) { "Set an approved HTTPS relay origin without a trailing slash." }
+    require(Regex("https://t[.]me/[A-Za-z0-9_]+").matches(releaseBotUrl) &&
+        !releaseBotUrl.equals("https://t.me/RepTrackStagingBot", ignoreCase = true)
+    ) { "Set the approved Telegram bot URL." }
+}
+
 android {
     namespace = "app.nextset"
     compileSdk = 36
@@ -45,8 +61,8 @@ android {
         applicationId = "app.nextset"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0"
+        versionCode = 14
+        versionName = "1.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -54,7 +70,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildTypes {
+        debug {
+            buildConfigField("String", "TELEGRAM_RELAY_URL", "\"https://reptrack-telegram-relay-staging.iaprotiv3.workers.dev\"")
+            buildConfigField("String", "TELEGRAM_BOT_URL", "\"https://t.me/RepTrackStagingBot\"")
+        }
+        release {
+            buildConfigField("String", "TELEGRAM_RELAY_URL", "\"$releaseRelayUrl\"")
+            buildConfigField("String", "TELEGRAM_BOT_URL", "\"$releaseBotUrl\"")
+        }
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {

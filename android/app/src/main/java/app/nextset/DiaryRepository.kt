@@ -672,7 +672,9 @@ class DiaryRepository(context: Context, databaseName: String = "reptrack.db") {
     fun restoreWorkoutArchive(bytes: ByteArray): Int = helper.mergePersonalWorkouts(decodeResultExport(bytes))
 
     fun exportPlans(): ByteArray = encodePlanExport(helper.plans())
-    fun importPlans(json: ByteArray) = helper.importPlans(decodePlanExport(json))
+    fun importPlans(json: ByteArray) {
+        helper.importPlans(decodePlanExport(json))
+    }
     fun close() = helper.close()
 }
 
@@ -1308,18 +1310,23 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                     "SELECT owner_id,status,ended_at,plan_id FROM sessions WHERE id=?",
                     arrayOf(session.id),
                 ).use { cursor ->
-                    if (cursor.moveToFirst()) session.copy(
-                        ownerId = cursor.getString(0),
-                        status = SessionStatus.valueOf(cursor.getString(1)),
-                        endedAt = if (cursor.isNull(2)) null else cursor.getLong(2),
-                        planId = cursor.getString(3),
-                    ) else null
+                    if (cursor.moveToFirst()) {
+                        session.copy(
+                            ownerId = cursor.getString(0),
+                            status = SessionStatus.valueOf(cursor.getString(1)),
+                            endedAt = if (cursor.isNull(2)) null else cursor.getLong(2),
+                            planId = cursor.getString(3),
+                        )
+                    } else {
+                        null
+                    }
                 }
                 if (saved == null) {
                     insertImportedSession(db, personalProfileId, session)
                     changed++
                 } else if (
-                    saved.ownerId == personalProfileId && saved.status == SessionStatus.COMPLETED &&
+                    saved.ownerId == personalProfileId &&
+                    saved.status == SessionStatus.COMPLETED &&
                     requireNotNull(session.endedAt) > requireNotNull(saved.endedAt)
                 ) {
                     db.delete("sessions", "id=?", arrayOf(session.id))
@@ -2090,7 +2097,7 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                 add(
                     PlanExercise(
                         c.s("id"),
-                        c.s("name"),
+                        resolveStoredExerciseName(c.s("name")),
                         c.i("planned_sets"),
                         c.s("target_weight"),
                         c.s("target_reps"),
@@ -2391,11 +2398,9 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
         }
     }
 
-    fun addWorkoutPreset(source: TrainingPlan) {
-        importPlans(listOf(source), appendImportLabel = false)
-    }
+    fun addWorkoutPreset(source: TrainingPlan): String = importPlans(listOf(source), appendImportLabel = false).single()
 
-    fun importPlans(imported: List<TrainingPlan>, appendImportLabel: Boolean = true) {
+    fun importPlans(imported: List<TrainingPlan>, appendImportLabel: Boolean = true): List<String> {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -2404,7 +2409,7 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                 it.moveToFirst()
                 it.getInt(0)
             }
-            imported.forEach { source ->
+            val ids = imported.map { source ->
                 val id = UUID.randomUUID().toString()
                 db.insertOrThrow(
                     "plans",
@@ -2435,8 +2440,10 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                         },
                     )
                 }
+                id
             }
             db.setTransactionSuccessful()
+            return ids
         } finally {
             db.endTransaction()
         }
@@ -2486,7 +2493,16 @@ internal class DiaryDb(context: Context, databaseName: String = "reptrack.db") :
                             }
                         }
                     }
-                    add(SessionExercise(exerciseId, ec.s("name"), ec.i("position"), ec.i("skipped") != 0, ec.i("tracks_load") != 0, sets))
+                    add(
+                        SessionExercise(
+                            exerciseId,
+                            resolveStoredExerciseName(ec.s("name")),
+                            ec.i("position"),
+                            ec.i("skipped") != 0,
+                            ec.i("tracks_load") != 0,
+                            sets,
+                        ),
+                    )
                 }
             }
         }

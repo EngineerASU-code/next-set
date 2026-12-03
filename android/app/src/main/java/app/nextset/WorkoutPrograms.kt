@@ -2,19 +2,45 @@ package app.nextset
 
 import android.app.DatePickerDialog
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.Instant
@@ -52,8 +78,7 @@ internal data class WorkoutProgram(
 
     private val repeatedDays = days.toSortedMap().entries.associate { (day, id) -> slot(day) to id }
 
-    fun includes(day: LocalDate): Boolean =
-        (from == null || day >= from) && (through == null || day <= through)
+    fun includes(day: LocalDate): Boolean = (from == null || day >= from) && (through == null || day <= through)
 
     fun workoutOn(day: LocalDate): String? = when {
         !includes(day) -> null
@@ -74,8 +99,11 @@ internal data class WorkoutProgram(
         return templateIds.filter { assignedWeekdays[it] == day.dayOfWeek.value }
     }
 
-    fun scheduleWeekdays(): Map<String, Int> = if (weekdays.isNotEmpty()) weekdays else
+    fun scheduleWeekdays(): Map<String, Int> = if (weekdays.isNotEmpty()) {
+        weekdays
+    } else {
         days.toSortedMap().entries.associate { it.value to it.key.dayOfWeek.value }
+    }
 
     fun assignWeekday(templateId: String, weekday: DayOfWeek): WorkoutProgram = copy(
         days = emptyMap(),
@@ -132,8 +160,11 @@ internal class WorkoutPrograms(context: Context, profileId: String) {
     val active get() = approved
 
     fun save(program: WorkoutProgram) {
-        programs = if (programs.any { it.id == program.id }) programs.map { if (it.id == program.id) program else it }
-        else programs + program
+        programs = if (programs.any { it.id == program.id }) {
+            programs.map { if (it.id == program.id) program else it }
+        } else {
+            programs + program
+        }
         persist()
     }
 
@@ -191,8 +222,14 @@ internal class WorkoutPrograms(context: Context, profileId: String) {
         }.orEmpty()
         val repeating = runCatching { WorkoutRepeat.valueOf(item.optString("repeat")) }.getOrDefault(WorkoutRepeat.ONCE)
         return WorkoutProgram(
-            id, item.optString("name"), assignments, templateIds,
-            parseProgramDate(item.optString("from")), parseProgramDate(item.optString("through")), repeating, weekdays,
+            id,
+            item.optString("name"),
+            assignments,
+            templateIds,
+            parseProgramDate(item.optString("from")),
+            parseProgramDate(item.optString("through")),
+            repeating,
+            weekdays,
         )
     }
 }
@@ -224,293 +261,312 @@ private fun weekdayLabel(day: DayOfWeek): String = when (day) {
 }
 
 @Composable
-internal fun WorkoutProgramScreen(store: WorkoutPrograms, state: DiarySnapshot, today: LocalDate, modifier: Modifier, editTemplates: () -> Unit) {
-    var programId by rememberSaveable { mutableStateOf(store.activeId ?: store.programs.firstOrNull()?.id) }
+internal fun WorkoutProgramScreen(
+    store: WorkoutPrograms,
+    state: DiarySnapshot,
+    today: LocalDate,
+    modifier: Modifier,
+    editTemplates: () -> Unit,
+) {
+    var programId by rememberSaveable { mutableStateOf<String?>(null) }
     var showName by rememberSaveable { mutableStateOf(false) }
     var showDelete by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var showTemplates by rememberSaveable { mutableStateOf(false) }
-    var showCalendar by rememberSaveable { mutableStateOf(false) }
-    val selected = store.programs.firstOrNull { it.id == programId } ?: store.programs.firstOrNull()
+    val selected = store.programs.firstOrNull { it.id == programId }
     val templates = state.plans.associateBy { it.id }
     val usableTemplateIds = state.plans.filter { it.exercises.isNotEmpty() }.mapTo(mutableSetOf()) { it.id }
     val context = androidx.compose.ui.platform.LocalContext.current
     val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     fun pickDate(initial: LocalDate, minimum: LocalDate, onPick: (LocalDate) -> Unit) {
         val date = initial.coerceAtLeast(minimum)
-        DatePickerDialog(context, { _, year, month, day -> onPick(LocalDate.of(year, month + 1, day)) },
-            date.year, date.monthValue - 1, date.dayOfMonth).apply {
+        DatePickerDialog(
+            context,
+            { _, year, month, day -> onPick(LocalDate.of(year, month + 1, day)) },
+            date.year,
+            date.monthValue - 1,
+            date.dayOfMonth,
+        ).apply {
             datePicker.minDate = minimum.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         }.show()
     }
 
     ScreenColumn(modifier) {
         Text("План", style = MaterialTheme.typography.headlineMedium)
-        Button(
-            onClick = { editing = false; name = ""; showName = true },
+        OutlinedButton(
+            onClick = {
+                editing = false
+                name = ""
+                showName = true
+            },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Создать программу") }
-        if (store.programs.isNotEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("Мои программы", style = MaterialTheme.typography.titleSmall)
-                    store.programs.forEach { program ->
-                        val isSelected = program.id == selected?.id
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer
-                                    else LocalPalette.current.surface,
-                                )
-                                .clickable { programId = program.id }
-                                .padding(horizontal = 12.dp, vertical = 12.dp)
-                                .semantics { contentDescription = "${program.name}${if (isSelected) ", выбрана" else ""}" },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                if (isSelected) "✓" else "",
-                                modifier = Modifier.width(20.dp),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                program.name,
-                                modifier = Modifier.weight(1f),
-                                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
-                                else LocalPalette.current.text,
-                                style = if (isSelected) MaterialTheme.typography.titleSmall
-                                else MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                            )
-                        }
-                    }
-                }
-            }
+        if (store.programs.isEmpty()) {
+            Text("Создайте программу, чтобы составить расписание тренировок.", color = LocalPalette.current.muted)
         }
-        selected?.let { program ->
-            val approvalProgram = program.copy(
-                days = emptyMap(),
-                repeat = WorkoutRepeat.WEEKLY,
-                weekdays = program.scheduleWeekdays(),
-            )
-            val canApprove = approvalProgram.canApprove(usableTemplateIds)
-            val assignedWeekdays = program.scheduleWeekdays()
-            val isExpired = program.through?.isBefore(today) == true
-            val approvalIssue = when {
-                program.templateIds.isEmpty() -> "Добавьте в программу хотя бы одну тренировку из Зала."
-                program.templateIds.any { it !in templates } ->
-                    "Один или несколько шаблонов удалены. Удалите их из программы или добавьте заново."
-                program.templateIds.any { templates[it]?.exercises.isNullOrEmpty() } ->
-                    "Добавьте упражнения в каждый шаблон, чтобы утвердить план."
-                program.templateIds.any { assignedWeekdays[it] == null } ->
-                    "Выберите день недели для каждой тренировки."
-                program.from == null -> "Укажите дату начала расписания."
-                program.through == null -> "Укажите дату окончания расписания."
-                program.from.isBefore(today) && program != store.active ->
-                    "Выберите дату начала не раньше сегодняшнего дня."
-                program.through.isBefore(program.from) ->
-                    "Дата окончания не может быть раньше даты начала."
-                isExpired -> "Дата окончания уже прошла. Выберите сегодня или более позднюю дату."
-                !canApprove -> "Период должен включать хотя бы один назначенный день недели."
-                else -> null
-            }
-            val calendarProgram = if (program == store.active) program else approvalProgram.copy(from = program.from ?: today)
-            Card(colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    var programActionsExpanded by remember(program.id) { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        store.programs.forEach { program ->
+            key(program.id) {
+                val expanded = program.id == selected?.id
+                val activeSchedule = store.active?.takeIf { it.id == program.id }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = LocalPalette.current.surface),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable(onClickLabel = if (expanded) "Свернуть программу" else "Раскрыть программу") {
+                                programId = if (expanded) null else program.id
+                            }
+                            .semantics { stateDescription = if (expanded) "Развёрнута" else "Свёрнута" }
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("ПРОГРАММА", style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.secondary)
-                            Text(program.name, style = MaterialTheme.typography.titleLarge, maxLines = 2)
-                        }
-                        Box {
-                            IconButton(onClick = { programActionsExpanded = true }) {
-                                Text("⋮", Modifier.semantics { contentDescription = "Действия с программой" })
-                            }
-                            DropdownMenu(
-                                expanded = programActionsExpanded,
-                                onDismissRequest = { programActionsExpanded = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Изменить имя") },
-                                    onClick = {
-                                        editing = true
-                                        name = program.name
-                                        showName = true
-                                        programActionsExpanded = false
+                            Text(program.name, style = MaterialTheme.typography.titleMedium)
+                            if (activeSchedule != null) {
+                                Text(
+                                    if (activeSchedule.through?.isBefore(today) == true) {
+                                        "Срок плана истёк"
+                                    } else {
+                                        "Действующая программа"
                                     },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Удалить программу") },
-                                    onClick = {
-                                        showDelete = true
-                                        programActionsExpanded = false
-                                    },
+                                    color = LocalPalette.current.secondary,
+                                    style = MaterialTheme.typography.labelMedium,
                                 )
                             }
                         }
+                        DownChevron(Modifier.rotate(if (expanded) 180f else 0f))
                     }
-                    if (program.templateIds.isEmpty()) Text("Добавь тренировки из Зала.", color = LocalPalette.current.muted)
-                    program.templateIds.forEachIndexed { index, id ->
-                        val template = templates[id]
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = LocalPalette.current.background),
+                    if (expanded) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("ТРЕНИРОВКА ${index + 1}", style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.secondary)
-                                Text(template?.name ?: "Шаблон удалён", style = MaterialTheme.typography.titleMedium)
-                                template?.let {
-                                    Text(
-                                        "${it.exercises.size} упражнений",
-                                        color = LocalPalette.current.muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                    it.exercises.forEachIndexed { exerciseIndex, exercise ->
-                                        Text(
-                                            "${exerciseIndex + 1}. ${exercise.name}",
-                                            color = LocalPalette.current.text,
-                                            style = MaterialTheme.typography.bodySmall,
+                            val approvalProgram = program.copy(
+                                days = emptyMap(),
+                                repeat = WorkoutRepeat.WEEKLY,
+                                weekdays = program.scheduleWeekdays(),
+                            )
+                            val canApprove = approvalProgram.canApprove(usableTemplateIds)
+                            val assignedWeekdays = program.scheduleWeekdays()
+                            val isExpired = program.through?.isBefore(today) == true
+                            val approvalIssue = when {
+                                program.templateIds.isEmpty() -> "Добавьте в программу хотя бы одну тренировку из Зала."
+                                program.templateIds.any { it !in templates } ->
+                                    "Один или несколько шаблонов удалены. Удалите их из программы или добавьте заново."
+                                program.templateIds.any { templates[it]?.exercises.isNullOrEmpty() } ->
+                                    "Добавьте упражнения в каждый шаблон, чтобы утвердить план."
+                                program.templateIds.any { assignedWeekdays[it] == null } ->
+                                    "Выберите день недели для каждой тренировки."
+                                program.from == null -> "Укажите дату начала расписания."
+                                program.through == null -> "Укажите дату окончания расписания."
+                                program.from.isBefore(today) && program != store.active ->
+                                    "Выберите дату начала не раньше сегодняшнего дня."
+                                program.through.isBefore(program.from) ->
+                                    "Дата окончания не может быть раньше даты начала."
+                                isExpired -> "Дата окончания уже прошла. Выберите сегодня или более позднюю дату."
+                                !canApprove -> "Период должен включать хотя бы один назначенный день недели."
+                                else -> null
+                            }
+                            var programActionsExpanded by remember { mutableStateOf(false) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Тренировки",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Box {
+                                    IconButton(onClick = { programActionsExpanded = true }) {
+                                        Text("⋮", Modifier.semantics { contentDescription = "Действия с программой" })
+                                    }
+                                    DropdownMenu(
+                                        expanded = programActionsExpanded,
+                                        onDismissRequest = { programActionsExpanded = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Изменить имя") },
+                                            onClick = {
+                                                editing = true
+                                                name = program.name
+                                                showName = true
+                                                programActionsExpanded = false
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Удалить программу") },
+                                            onClick = {
+                                                showDelete = true
+                                                programActionsExpanded = false
+                                            },
                                         )
                                     }
                                 }
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    var weekdayMenu by remember(program.id, id) { mutableStateOf(false) }
-                                    Box {
-                                        TextButton(onClick = { weekdayMenu = true }) {
-                                            val weekday = assignedWeekdays[id]?.let { DayOfWeek.of(it) }
-                                            Text(weekday?.let(::weekdayLabel) ?: "Выбрать день")
-                                        }
-                                        DropdownMenu(expanded = weekdayMenu, onDismissRequest = { weekdayMenu = false }) {
-                                            DayOfWeek.values().forEach { weekday ->
-                                                DropdownMenuItem(
-                                                    text = { Text(weekdayLabel(weekday)) },
-                                                    onClick = {
-                                                        store.save(program.assignWeekday(id, weekday))
-                                                        weekdayMenu = false
-                                                    },
-                                                )
+                            }
+                            program.templateIds.forEachIndexed { index, id ->
+                                key(id) {
+                                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        Text(
+                                            templates[id]?.name ?: "Шаблон удалён",
+                                            modifier = Modifier.padding(top = 8.dp),
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            var weekdayMenu by remember(program.id, id) { mutableStateOf(false) }
+                                            Box {
+                                                TextButton(onClick = { weekdayMenu = true }) {
+                                                    val weekday = assignedWeekdays[id]?.let { DayOfWeek.of(it) }
+                                                    Text(weekday?.let(::weekdayLabel) ?: "Выбрать день")
+                                                }
+                                                DropdownMenu(expanded = weekdayMenu, onDismissRequest = { weekdayMenu = false }) {
+                                                    DayOfWeek.values().forEach { weekday ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(weekdayLabel(weekday)) },
+                                                            onClick = {
+                                                                store.save(program.assignWeekday(id, weekday))
+                                                                weekdayMenu = false
+                                                            },
+                                                        )
+                                                    }
+                                                }
                                             }
-                                        }
-                                    }
-                                    var menu by remember(program.id, id) { mutableStateOf(false) }
-                                    Box {
-                                        TextButton(onClick = { menu = true }) { Text("Действия") }
-                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                            DropdownMenuItem(text = { Text("Выше") }, enabled = index > 0, onClick = {
-                                                store.save(program.moveTemplate(index, -1))
-                                                menu = false
-                                            })
-                                            DropdownMenuItem(
-                                                text = { Text("Ниже") }, enabled = index < program.templateIds.lastIndex,
-                                                onClick = { store.save(program.moveTemplate(index, 1)); menu = false },
-                                            )
-                                            DropdownMenuItem(text = { Text("Убрать из программы") }, onClick = {
-                                                store.save(program.removeTemplate(id))
-                                                menu = false
-                                            })
+                                            var menu by remember(program.id, id) { mutableStateOf(false) }
+                                            Box {
+                                                TextButton(onClick = { menu = true }) { Text("Действия") }
+                                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                                    DropdownMenuItem(text = { Text("Выше") }, enabled = index > 0, onClick = {
+                                                        store.save(program.moveTemplate(index, -1))
+                                                        menu = false
+                                                    })
+                                                    DropdownMenuItem(
+                                                        text = { Text("Ниже") },
+                                                        enabled = index < program.templateIds.lastIndex,
+                                                        onClick = {
+                                                            store.save(program.moveTemplate(index, 1))
+                                                            menu = false
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(text = { Text("Убрать из программы") }, onClick = {
+                                                        store.save(program.removeTemplate(id))
+                                                        menu = false
+                                                    })
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
+                            OutlinedButton(
+                                onClick = if (templates.isEmpty()) editTemplates else ({ showTemplates = true }),
+                                enabled = templates.isEmpty() || templates.keys.any { it !in program.templateIds },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(if (templates.isEmpty()) "Создать шаблон в Зале" else "Добавить тренировку") }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("Расписание", style = MaterialTheme.typography.titleMedium)
+                            val selectedStart = program.from ?: today
+                            val earliestEnd = selectedStart.coerceAtLeast(today)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        pickDate(selectedStart, today) { start ->
+                                            val end = program.through?.takeIf { it >= start }
+                                            store.save(program.copy(from = start, through = end))
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        "Начало\n${program.from?.format(dateFormat) ?: "Выбрать"}",
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        pickDate(program.through ?: earliestEnd, earliestEnd) { end ->
+                                            store.save(program.copy(through = end))
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        "Конец\n${program.through?.format(dateFormat) ?: "Выбрать"}",
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                            if (program == store.active && isExpired) {
+                                Text(
+                                    "Срок плана истёк. Выберите новую дату окончания, чтобы утвердить его снова.",
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            } else if (approvalIssue != null) {
+                                Text(
+                                    approvalIssue,
+                                    color = if (isExpired) MaterialTheme.colorScheme.error else LocalPalette.current.muted,
+                                )
+                            } else if (program != store.active) {
+                                Text(
+                                    "После утверждения тренировки появятся на главной и в календарях.",
+                                    color = LocalPalette.current.muted,
+                                )
+                            }
+                            Button(
+                                onClick = { store.approve(approvalProgram) },
+                                enabled = program != store.active && approvalIssue == null,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(if (program == store.active) "План действует" else "Сделать план действующим") }
                         }
                     }
-                    Button(
-                        onClick = if (templates.isEmpty()) editTemplates else ({ showTemplates = true }),
-                        enabled = templates.isEmpty() || templates.keys.any { it !in program.templateIds },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (templates.isEmpty()) "Создать шаблон в Зале" else "Добавить тренировку") }
                 }
             }
-            Text("Расписание", style = MaterialTheme.typography.titleLarge)
-            val selectedStart = program.from ?: today
-            OutlinedButton(
-                onClick = {
-                    pickDate(selectedStart, today) { start ->
-                        val end = program.through?.takeIf { it >= start }
-                        store.save(program.copy(from = start, through = end))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(program.from?.let { "Начало · ${it.format(dateFormat)}" } ?: "Выбрать начало периода")
-            }
-            val earliestEnd = (program.from ?: today).coerceAtLeast(today)
-            OutlinedButton(
-                onClick = {
-                    pickDate(program.through ?: earliestEnd, earliestEnd) { end ->
-                        store.save(program.copy(through = end))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(program.through?.let { "Окончание · ${it.format(dateFormat)}" } ?: "Выбрать окончание периода")
-            }
-            Text("Тренировки одного дня идут в порядке списка.", color = LocalPalette.current.muted)
-            OutlinedButton(onClick = { showCalendar = !showCalendar }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (showCalendar) "Скрыть календарь расписания ↑" else "Показать календарь расписания ↓")
-            }
-            if (showCalendar) WorkoutCalendar(state.history, { date ->
-                calendarProgram.workoutIdsOn(date)
-                    .map { templates[it]?.name ?: "Шаблон удалён" }
-                    .takeIf { it.isNotEmpty() }
-                    ?.joinToString(" · ")
-            })
-            if (program == store.active && isExpired) {
-                Text(
-                    "Срок плана истёк. Выберите новую дату окончания, чтобы утвердить его снова.",
-                    color = MaterialTheme.colorScheme.error,
-                )
-            } else if (approvalIssue != null) {
-                Text(
-                    approvalIssue,
-                    color = if (isExpired) MaterialTheme.colorScheme.error else LocalPalette.current.muted,
-                )
-            } else if (program != store.active) {
-                Text(
-                    "После утверждения тренировки появятся на главной и в календарях.",
-                    color = LocalPalette.current.muted,
-                )
-            }
-            Button(
-                onClick = { store.approve(approvalProgram) },
-                enabled = program != store.active && approvalIssue == null,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (program == store.active) "План действует" else "Сделать план действующим") }
         }
     }
-    if (showDelete && selected != null) AlertDialog(
-        onDismissRequest = { showDelete = false },
-        title = { Text("Удалить «${selected.name}»?") },
-        text = { Text("Расписание этой программы будет удалено. История тренировок сохранится.") },
-        confirmButton = { TextButton(onClick = { store.delete(selected); programId = null; showDelete = false }) { Text("Удалить") } },
-        dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Отмена") } },
-    )
-    if (showName) AlertDialog(
-        onDismissRequest = { showName = false },
-        title = { Text(if (editing) "Переименовать программу" else "Новая программа") },
-        text = { OutlinedTextField(name, { name = it.take(48) }, label = { Text("Название") }, singleLine = true) },
-        confirmButton = {
-            Button(enabled = name.isNotBlank(), onClick = {
-                val program = if (editing && selected != null) selected.copy(name = name.trim())
-                else WorkoutProgram(UUID.randomUUID().toString(), name.trim())
-                store.save(program)
-                programId = program.id
-                showName = false
-            }) { Text("Сохранить") }
-        },
-        dismissButton = { TextButton(onClick = { showName = false }) { Text("Отмена") } },
-    )
+    if (showDelete && selected != null) {
+        AlertDialog(
+            onDismissRequest = { showDelete = false },
+            title = { Text("Удалить «${selected.name}»?") },
+            text = { Text("Расписание этой программы будет удалено. История тренировок сохранится.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.delete(selected)
+                    programId = null
+                    showDelete = false
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Отмена") } },
+        )
+    }
+    if (showName) {
+        AlertDialog(
+            onDismissRequest = { showName = false },
+            title = { Text(if (editing) "Переименовать программу" else "Новая программа") },
+            text = { OutlinedTextField(name, { name = it.take(48) }, label = { Text("Название") }, singleLine = true) },
+            confirmButton = {
+                Button(enabled = name.isNotBlank(), onClick = {
+                    val program = if (editing && selected != null) {
+                        selected.copy(name = name.trim())
+                    } else {
+                        WorkoutProgram(UUID.randomUUID().toString(), name.trim())
+                    }
+                    store.save(program)
+                    programId = program.id
+                    showName = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showName = false }) { Text("Отмена") } },
+        )
+    }
     if (showTemplates && selected != null) {
         val options = state.plans.filterNot { it.id in selected.templateIds }
         val close = { showTemplates = false }

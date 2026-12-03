@@ -1,6 +1,7 @@
 package app.nextset
 
 import android.database.sqlite.SQLiteDatabase
+import android.view.WindowInsets
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -13,10 +14,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +77,22 @@ class ThemeVisualAcceptanceTest {
                 capture("C11-progress-${theme.name.lowercase()}", theme)
                 compose.onNodeWithText("История тренировок").performScrollTo().assertIsDisplayed()
                 capture("C11-progress-bottom-${theme.name.lowercase()}", theme)
+                compose.onNodeWithTag("nav-gym").performClick()
+                compose.onNodeWithText("Каталог упражнений").performScrollTo().performClick()
+                val catalog = compose.onNodeWithTag("catalog-list")
+                catalog.assertIsDisplayed()
+                val catalogBottom = catalog.fetchSemanticsNode().boundsInWindow.bottom
+                scenario?.onActivity { activity ->
+                    val decor = activity.window.decorView
+                    val bars = WindowCompat.getInsetsController(activity.window, decor)
+                    assertEquals(theme == DiaryTheme.LIGHT_CLEAN, bars.isAppearanceLightStatusBars)
+                    assertEquals(theme == DiaryTheme.LIGHT_CLEAN, bars.isAppearanceLightNavigationBars)
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        val inset = checkNotNull(decor.rootWindowInsets).getInsets(WindowInsets.Type.navigationBars()).bottom
+                        assertTrue("Catalog overlaps system navigation", catalogBottom <= decor.height - inset)
+                    }
+                }
+                capture("C10-catalog-${theme.name.lowercase()}", theme)
                 scenario?.close()
                 scenario = null
             }

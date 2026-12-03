@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -59,7 +60,15 @@ private object ExerciseArtworkCache {
             val right = ((column + 1) * sheet.width / 4.0).toInt()
             val bottom = ((row + 1) * sheet.height / 4.0).toInt()
             val inset = (minOf(right - left, bottom - top) / 100).coerceAtLeast(2)
-            val crop = Bitmap.createBitmap(sheet, left + inset, top + inset, right - left - inset * 2, bottom - top - inset * 2)
+            // The third row of sheet 04 ends above the regular grid boundary.
+            val bottomTrim = if (sheetNumber == 4 && cell in 8..11) sheet.height / 64 else 0
+            val crop = Bitmap.createBitmap(
+                sheet,
+                left + inset,
+                top + inset,
+                right - left - inset * 2,
+                bottom - top - inset * 2 - bottomTrim,
+            )
             sheet.recycle()
             crop
         } else {
@@ -73,10 +82,23 @@ private object ExerciseArtworkCache {
 
 @Composable
 internal fun ExerciseArtwork(entry: ExerciseCatalogEntry, modifier: Modifier = Modifier) {
+    if (entry.illustratedExerciseName != null) {
+        MissingExerciseArtwork(entry.name, modifier, RoundedCornerShape(12.dp))
+        return
+    }
     val context = LocalContext.current
-    val bitmap = produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.artKey, context) {
-        value = withContext(Dispatchers.IO) { ExerciseArtworkCache.load(context, entry.artKey)?.asImageBitmap() }
-    }.value
+    val artwork = key(entry.artKey, context) {
+        produceState<Result<androidx.compose.ui.graphics.ImageBitmap?>?>(null) {
+            value = withContext(Dispatchers.IO) {
+                Result.success(ExerciseArtworkCache.load(context, entry.artKey)?.asImageBitmap())
+            }
+        }.value
+    }
+    if (artwork == null) {
+        Box(modifier)
+        return
+    }
+    val bitmap = artwork.getOrNull()
     if (bitmap == null) {
         MissingExerciseArtwork(entry.name, modifier, RoundedCornerShape(12.dp))
     } else {
@@ -113,10 +135,15 @@ fun ExerciseTechniqueMedia(name: String, modifier: Modifier = Modifier) {
     val catalogEntry = exerciseCatalogEntryForName(name)
     if (catalogEntry != null) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ExerciseArtwork(catalogEntry, Modifier.fillMaxWidth().aspectRatio(1f))
+            if (catalogEntry.illustratedExerciseName == null) {
+                ExerciseArtwork(catalogEntry, Modifier.fillMaxWidth().aspectRatio(1f))
+            }
             Text(
-                catalogEntry.illustratedExerciseName?.let { "На иллюстрации базовое упражнение «$it»." }
-                    ?: "Иллюстрация для наглядности; техника описана отдельно.",
+                if (catalogEntry.illustratedExerciseName == null) {
+                    "Иллюстрация для наглядности; техника описана отдельно."
+                } else {
+                    "Для этого варианта пока нет иллюстрации."
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )

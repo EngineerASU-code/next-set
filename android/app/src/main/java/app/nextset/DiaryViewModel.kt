@@ -19,8 +19,7 @@ class DiaryViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() = mutate { }
-    fun start(planId: String, onComplete: (String?) -> Unit) =
-        transferMutation(onComplete) { repository.start(planId) }
+    fun start(planId: String, onComplete: (String?) -> Unit) = transferMutation(onComplete) { repository.start(planId) }
     fun updateSet(id: String, weight: String? = null, reps: String? = null) = mutate { repository.updateSet(id, weight, reps) }
     fun toggleSet(set: TrainingSet) = mutate { repository.toggleSet(set) }
     fun setKind(id: String, kind: SetKind) = mutate { repository.setKind(id, kind) }
@@ -39,7 +38,8 @@ class DiaryViewModel(application: Application) : AndroidViewModel(application) {
     fun renamePlan(id: String, name: String) = mutate { repository.renamePlan(id, name) }
     fun movePlan(id: String, offset: Int) = mutate { repository.movePlan(id, offset) }
     fun createPlan(name: String) = mutate { repository.createPlan(name) }
-    internal fun addWorkoutPreset(preset: TrainingPlan) = mutate { repository.addWorkoutPreset(preset) }
+    internal fun addWorkoutPreset(preset: TrainingPlan, onAdded: (String) -> Unit) =
+        transferOutput(onAdded) { repository.addWorkoutPreset(preset) }
     fun duplicatePlan(id: String) = mutate { repository.duplicatePlan(id) }
     fun deletePlan(id: String) = mutate { repository.deletePlan(id) }
     fun setPlanInCycle(id: String, included: Boolean) = mutate { repository.setPlanInCycle(id, included) }

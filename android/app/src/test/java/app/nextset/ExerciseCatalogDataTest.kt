@@ -7,6 +7,35 @@ import org.junit.Test
 
 class ExerciseCatalogDataTest {
     @Test
+    fun storedCatalogIdsResolveWithoutRenamingCustomExercises() {
+        exerciseCatalog.forEach { entry ->
+            assertEquals(entry, exerciseCatalogEntryForName(entry.id))
+            assertEquals(entry.name, resolveStoredExerciseName(entry.id))
+        }
+        assertEquals("Мой вариант тяги", resolveStoredExerciseName("Мой вариант тяги"))
+        assertEquals("Жим лёжа со штангой", resolveStoredExerciseName("Жим лёжа со штангой"))
+    }
+
+    @Test
+    fun cableVariantsWithDifferentAttachmentsOrStancesUseTheirOwnIllustrations() {
+        val variantIds = listOf(
+            "lats-lat-pulldown" to "rope",
+            "lats-seated-cable-row" to "rope",
+            "lats-seated-cable-row" to "standing",
+            "lats-seated-cable-row" to "half-kneeling",
+            "lats-straight-arm-pulldown" to "rope",
+            "triceps-cable-pushdown" to "rope",
+        )
+
+        for ((baseId, variantId) in variantIds) {
+            val base = exerciseCatalog.single { it.id == baseId }
+            val variant = exerciseCatalog.single { it.id == "$baseId-$variantId" }
+            assertEquals(null, variant.illustratedExerciseName)
+            assertFalse(variant.artKey == base.artKey)
+        }
+    }
+
+    @Test
     fun specializedBenchVariantsUseTheirOwnIllustrations() {
         val bench = exerciseCatalog.single { it.id == "chest-barbell-bench" }
         val dumbbellBench = exerciseCatalog.single { it.id == "chest-dumbbell-bench" }
@@ -33,21 +62,22 @@ class ExerciseCatalogDataTest {
     }
 
     @Test
-    fun readyWorkoutsHaveThreeDistinctCatalogBackedOptionsPerGroup() {
+    fun readyWorkoutsHaveFiveDistinctCatalogExercisesPerGroup() {
         val allPrimaryGroups = mutableSetOf<ExerciseMuscleGroup>()
         assertEquals(ExerciseMuscleGroup.entries.toSet() - ExerciseMuscleGroup.MIDDLE_BACK, workoutPresetsByGroup.keys)
-        workoutPresetsByGroup.forEach { (group, presets) ->
-            assertEquals(3, presets.size)
-            assertEquals(3, presets.map { preset -> preset.exercises.map { it.name }.toSet() }.distinct().size)
-            presets.forEach { preset ->
-                val entries = preset.exercises.map { exercise ->
-                    assertTrue(exercise.plannedSets > 0)
-                    assertTrue(requireNotNull(exercise.targetReps.toIntOrNull()) > 0)
-                    requireNotNull(exerciseCatalogEntryForName(exercise.name)).also { assertEquals(it.name, exercise.name) }
-                }
-                assertTrue(entries.any { group in it.primaryMuscles })
-                allPrimaryGroups.addAll(entries.flatMap { it.primaryMuscles })
+        workoutPresetsByGroup.forEach { (group, preset) ->
+            assertTrue(preset.exercises.size >= 5)
+            assertEquals(preset.exercises.size, preset.exercises.map { it.name }.toSet().size)
+            val entries = preset.exercises.map { exercise ->
+                assertTrue(exercise.plannedSets > 0)
+                assertTrue(requireNotNull(exercise.targetReps.toIntOrNull()) > 0)
+                requireNotNull(exerciseCatalogEntryForName(exercise.name)).also { assertEquals(it.name, exercise.name) }
             }
+            assertTrue(entries.any { group in it.primaryMuscles })
+            if (group == ExerciseMuscleGroup.TRICEPS) {
+                assertTrue(entries.all { group in it.primaryMuscles })
+            }
+            allPrimaryGroups.addAll(entries.flatMap { it.primaryMuscles })
         }
         assertEquals(ExerciseMuscleGroup.entries.toSet(), allPrimaryGroups)
         assertEquals("glutes-conventional-deadlift", exerciseCatalogEntryForName("Становая тяга")?.id)

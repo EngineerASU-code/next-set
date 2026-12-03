@@ -60,3 +60,9 @@ The original generation output files remain in the local Codex generated-images 
 ## Catalog expansion — 17 November 2026
 
 Eight local 4×4 PNG sheets in `android/app/src/main/assets/exercise-artwork/generated/` extend the catalog in the same photorealistic dark gym / purple lighting setting. The mapping is `ExerciseCatalogArtworkMap.kt` (sheet and cell, zero-based cell indices). Sheet 03 was revised to clarify the donkey calf raise; unused cells are not published as exercises. Nine existing individual drawables are reused; 114 catalog entries use sheet cells, for 123 exercises total. These are generated illustrative assets, with no third-party photo attribution asserted. Visual review and decoder tests check usability; they do not establish clinical or professional technique certification.
+
+## Progress artwork follow-up
+
+Wide overhand pull-ups use the existing catalog sheet 01, cell 05, which shows a grip wider than shoulder width. Low-bar and assisted pull-ups keep their own images.
+
+Conventional barbell deadlift uses `exercise_art_conventional_deadlift_nextset.jpg`, generated for Next Set from the prior conventional starting-pose reference and the established dark gym/purple apparel references. It shows the barbell on the floor and the narrow conventional position. Sumo and Romanian deadlift keep their distinct artwork. The image is for recognition; follow the separate technique card.

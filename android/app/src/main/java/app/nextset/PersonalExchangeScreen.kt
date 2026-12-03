@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,13 +45,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val telegramUsernamePattern = Regex("[A-Za-z0-9_]{5,32}")
-private const val relayUrl = "https://t.me/RepTrackStagingBot"
+private const val telegramStartPrompt = "Открой бота и нажми Start."
 
 internal fun createReportShareIntent(
     context: Context,
@@ -108,6 +114,7 @@ internal fun PersonalExchangeScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val preferences = remember(context) { context.getSharedPreferences("telegram_profile", android.content.Context.MODE_PRIVATE) }
     val profile = state.profiles.firstOrNull { it.kind == ProfileKind.PERSONAL }
     val history = state.history.filter { it.ownerId == personalProfileId && it.status == SessionStatus.COMPLETED && it.endedAt != null }
@@ -123,8 +130,18 @@ internal fun PersonalExchangeScreen(
     var status by rememberSaveable { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var statusRequest by remember { mutableStateOf(0) }
+    var inviteRequest by remember { mutableStateOf(0) }
+    var routeBeforeInvite by remember { mutableStateOf<String?>(null) }
     var telegramProfile by remember { mutableStateOf<TelegramProfile?>(null) }
-    var telegramKey by remember(preferences) { mutableStateOf(preferences.getString("relay_key", "").orEmpty()) }
+    var telegramKey by remember(preferences) { mutableStateOf("") }
+    var telegramKeyUnavailable by remember(preferences) { mutableStateOf(false) }
+
+    LaunchedEffect(preferences) {
+        runCatching {
+            withContext(Dispatchers.IO) { TelegramCredentialStore.load(preferences, telegramRelayBaseUrl) }
+        }.onSuccess { telegramKey = it.orEmpty() }
+            .onFailure { telegramKeyUnavailable = true }
+    }
 
     LaunchedEffect(reportSessionId) {
         if (reportSessionId != null) {
@@ -157,17 +174,22 @@ internal fun PersonalExchangeScreen(
     fun pairTelegram() {
         scope.launch {
             working = true
-            runCatching { withContext(Dispatchers.IO) { TelegramRelay.createLink() } }
-                .onSuccess { (code, key) ->
-                    preferences.edit().putString("relay_key", key).apply()
-                    telegramProfile = null
-                    telegramKey = key
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("$telegramBotUrl?start=bind_$code"))
-                    runCatching { context.startActivity(intent) }
-                        .onSuccess { status = "Открой бота и нажми Start. Затем обнови статус Telegram." }
-                        .onFailure { status = "Не удалось открыть Telegram." }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val link = TelegramRelay.createLink()
+                    TelegramCredentialStore.save(preferences, telegramRelayBaseUrl, link.second)
+                    link
                 }
-                .onFailure { status = it.message ?: "Не удалось создать привязку Telegram." }
+            }.onSuccess { (code, key) ->
+                telegramKeyUnavailable = false
+                telegramProfile = null
+                routeBeforeInvite = null
+                telegramKey = key
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("$telegramBotUrl?start=bind_$code"))
+                runCatching { context.startActivity(intent) }
+                    .onSuccess { status = telegramStartPrompt }
+                    .onFailure { status = "Не удалось открыть Telegram." }
+            }.onFailure { status = "Не удалось создать или сохранить привязку Telegram." }
             working = false
         }
     }
@@ -187,7 +209,7 @@ internal fun PersonalExchangeScreen(
                     applyTelegramProfile(refreshed)
                     status = if (refreshed.connected) "Telegram подключён." else "Ожидает подтверждения в Telegram."
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 status = error.message ?: "Не удалось проверить Telegram."
@@ -213,18 +235,44 @@ internal fun PersonalExchangeScreen(
                         },
                         "Приглашение тренера",
                     )
-                    if (shared) status = "Передай ссылку тренеру для подключения маршрута."
+                    if (shared) {
+                        routeBeforeInvite = telegramProfile?.routeId
+                        inviteRequest++
+                        status = "Приглашение тренера подготовлено."
+                    }
                 }
                 .onFailure { status = it.message ?: "Не удалось создать приглашение." }
             working = false
         }
     }
 
-    LaunchedEffect(telegramKey) {
-        if (telegramKey.isNotBlank()) {
-            val request = ++statusRequest
-            runCatching { withContext(Dispatchers.IO) { TelegramRelay.profile(telegramKey) } }
-                .onSuccess { if (request == statusRequest) applyTelegramProfile(it) }
+    val applyLatestTelegramProfile by rememberUpdatedState(::applyTelegramProfile)
+    LaunchedEffect(lifecycle, telegramKey, inviteRequest) {
+        val key = telegramKey
+        if (key.isBlank()) return@LaunchedEffect
+
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            repeat(25) { attempt ->
+                if (attempt > 0) delay(5_000)
+                if (!working && key == telegramKey) {
+                    val request = ++statusRequest
+                    val refreshed = try {
+                        withContext(Dispatchers.IO) { TelegramRelay.profile(key) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (refreshed != null && request == statusRequest && key == telegramKey) {
+                        applyLatestTelegramProfile(refreshed)
+                        if (refreshed.connected && status == telegramStartPrompt) status = ""
+                        if (refreshed.routeId != null && refreshed.routeId != routeBeforeInvite) {
+                            routeBeforeInvite = null
+                            return@repeatOnLifecycle
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -293,7 +341,7 @@ internal fun PersonalExchangeScreen(
                     }
                 }
                 status = "Тренировка отправлена тренеру в Telegram."
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 status = error.message ?: "Не удалось отправить тренировку."
@@ -315,7 +363,7 @@ internal fun PersonalExchangeScreen(
                 if (share(intent, "Отправить отчет")) {
                     status = "Выберите мессенджер для отправки карточки, PDF и файла тренировки."
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 status = error.message ?: "Не удалось подготовить файлы отчёта."
@@ -365,7 +413,11 @@ internal fun PersonalExchangeScreen(
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Статус Telegram", style = MaterialTheme.typography.titleMedium)
                 val connected = telegramProfile
-                if (connected?.connected == true) {
+                if (!telegramConfigured) {
+                    Text("Telegram не настроен для этой сборки.", color = LocalPalette.current.muted)
+                } else if (telegramKeyUnavailable) {
+                    Text("Не удалось открыть сохранённую привязку. Подключи Telegram заново.", color = LocalPalette.current.muted)
+                } else if (connected?.connected == true) {
                     Text("Telegram подключён", color = LocalPalette.current.muted)
                     Text(
                         connected.routeId?.let { "Тренер · ${connected.trainerName ?: "имя не получено"}" }
@@ -384,7 +436,7 @@ internal fun PersonalExchangeScreen(
                         color = LocalPalette.current.muted,
                     )
                 }
-                OutlinedButton(onClick = ::pairTelegram, enabled = !working, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = ::pairTelegram, enabled = telegramConfigured && !working, modifier = Modifier.fillMaxWidth()) {
                     Text(if (telegramKey.isBlank()) "Подключить Telegram" else "Перепривязать Telegram")
                 }
                 if (telegramKey.isNotBlank()) {
@@ -402,7 +454,8 @@ internal fun PersonalExchangeScreen(
                     share(
                         Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "${identity.name}$handle\nID Next Set: ${identity.publicId}\n$relayUrl")
+                            val text = "${identity.name}$handle\nID Next Set: ${identity.publicId}"
+                            putExtra(Intent.EXTRA_TEXT, listOf(text, telegramBotUrl).filter(String::isNotBlank).joinToString("\n"))
                         },
                         "Передать ID тренеру",
                     )

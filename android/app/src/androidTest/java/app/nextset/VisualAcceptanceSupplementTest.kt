@@ -8,15 +8,17 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +28,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -41,12 +46,8 @@ class VisualAcceptanceActivitySupplementTest {
 
     @Test
     fun captureC15LongNamesAtLargeFont() = withSyntheticProfile("C15") { repository ->
-        val longProfileBase = "Демо спортсмен с длинным именем для адаптивности"
         val longPlan = "Длинная программа для проверки переноса названия"
         val longExercise = "Тяга верхнего блока широким хватом в тренажёре с длинным названием"
-        val activeProfile = repository.load().activeProfile ?: error("Synthetic profile is missing")
-        val longProfile = "$longProfileBase ${activeProfile.id.take(6)}"
-        repository.renameProfile(activeProfile.id, longProfile)
         repository.createPlan(longPlan)
         val plan = repository.load().plans.first { it.name == longPlan }
         repository.setPlanInCycle(plan.id, true)
@@ -66,20 +67,9 @@ class VisualAcceptanceActivitySupplementTest {
                 compose.waitUntil(10_000) { instrumentation.targetContext.resources.configuration.fontScale >= scale.toFloat() }
                 val suffix = scale.replace('.', '-')
                 compose.onNodeWithTag("open-exchange").performClick()
-                compose.onNodeWithText("Тренер").performScrollTo().performClick()
-                compose.onNodeWithText("Подопечные").performScrollTo().performClick()
-                compose.onAllNodesWithText(longProfile, substring = true).onFirst().performScrollTo().assertIsDisplayed()
-                if (scale == "2.0") {
-                    val screenWidth = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
-                    val action = compose.onAllNodesWithTag(
-                        "profile-open-diary",
-                    ).onFirst().performScrollTo().assertIsDisplayed().fetchSemanticsNode()
-                    org.junit.Assert.assertTrue(
-                        "Large-font profile action is too narrow to read (${action.boundsInRoot.width} px; screen $screenWidth px)",
-                        action.boundsInRoot.width >= screenWidth * 0.7f,
-                    )
-                }
-                capture("C15-long-profile-font-$suffix")
+                compose.onNodeWithText("Пользователь").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("profile-public-id").performScrollTo().assertIsDisplayed()
+                capture("C15-exchange-font-$suffix")
 
                 compose.onNodeWithTag("nav-gym").performClick()
                 compose.onNodeWithText(longExercise, substring = true).performScrollTo().performClick()
@@ -113,8 +103,7 @@ class VisualAcceptanceActivitySupplementTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("nav-progress").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("nav-progress").performClick()
-            compose.onNodeWithText("Нет записей с нагрузкой").assertIsDisplayed()
-            compose.onNodeWithText("Выберите упражнение").assertIsDisplayed()
+            compose.onNodeWithText("Выберите упражнение").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("progress-chart").assertDoesNotExist()
             capture("C12-progress-no-data")
         } finally {
@@ -140,10 +129,67 @@ class VisualAcceptanceActivitySupplementTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("nav-progress").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("nav-progress").performClick()
-            compose.onNodeWithText("Жим штанги средним хватом").assertIsDisplayed()
+            val exerciseName = exerciseCatalogEntryForName(exercise.name)?.name ?: exercise.name
+            compose.onNodeWithText(exerciseName).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("progress-chart").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("1 тренировка", substring = true).assertExists()
             capture("C12-progress-one-point")
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun progressUsesExactCatalogArtworkInPickerCardAndDetails() = withSyntheticProfile("C10-progress-artwork") { repository ->
+        val ids = listOf(
+            "lats-pullup-wide",
+            "lats-inverted-row",
+            "lats-assisted-pullup",
+            "glutes-conventional-deadlift",
+            "glutes-sumo-deadlift",
+            "hamstrings-romanian-deadlift",
+        )
+        val entries = ids.map { requireNotNull(exerciseCatalogEntryForName(it)) }
+        val planName = "Синтетическая проверка иллюстраций"
+        repository.createPlan(planName)
+        val plan = repository.load().plans.single { it.name == planName }
+        entries.forEach { repository.addExercise(plan.id, it.name) }
+        val sessionId = repository.start(plan.id)
+        val session = requireNotNull(repository.load().activeSession)
+        session.exercises.forEach { exercise ->
+            val set = exercise.sets.first()
+            repository.updateSet(set.id, "20", "5")
+            repository.toggleSet(set.copy(weight = "20", reps = "5"))
+        }
+        repository.finish(sessionId)
+
+        fun assertArtwork(name: String, inPicker: Boolean = false) {
+            val description = hasContentDescription("Фотореалистичная иллюстрация упражнения «$name»", substring = true)
+            val matcher = if (inPicker) description and hasAnyAncestor(isDialog()) else description
+            compose.waitUntil(10_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(matcher).assertIsDisplayed()
+        }
+
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("nav-progress").fetchSemanticsNodes().isNotEmpty() }
+            entries.forEach { entry ->
+                compose.onNodeWithTag("nav-progress").performClick()
+                compose.onNodeWithTag("progress-exercise-picker").performScrollTo().performClick()
+                val search = compose.onNodeWithText("Поиск упражнения")
+                search.performTextInput(entry.name.dropLast(2))
+                assertArtwork(entry.name, inPicker = true)
+                capture("progress-picker-${entry.id}", deviceOnly = true)
+                compose.onNode(hasText(entry.name) and hasAnyAncestor(isDialog())).performClick()
+                assertArtwork(entry.name)
+                capture("progress-card-${entry.id}")
+                compose.onNodeWithText(planName).performScrollTo().performClick()
+                compose.onNodeWithText(planName).performScrollTo().performClick()
+                compose.onNodeWithText(entry.name).performScrollTo().performClick()
+                assertArtwork(entry.name)
+                capture("progress-detail-${entry.id}")
+                compose.onNodeWithTag("exercise-back").performClick()
+            }
         } finally {
             scenario.close()
         }
@@ -176,6 +222,13 @@ class VisualAcceptanceActivitySupplementTest {
                 ?: error("Synthetic rest set disappeared")
             org.junit.Assert.assertEquals(10, restSet.restSeconds)
             val restDeadline = restSet.restUntil ?: error("Rest deadline was not saved")
+            compose.onNodeWithTag("nav-history").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("finish-workout").assertDoesNotExist()
+            compose.onNodeWithTag("nav-gym").performClick()
+            compose.onNodeWithTag("finish-workout").assertIsDisplayed()
+            val resumedSession = repository.load().activeSession
+            org.junit.Assert.assertEquals(sessionId, resumedSession?.id)
+            org.junit.Assert.assertEquals(restSet, resumedSession?.exercises?.single()?.sets?.first())
             compose.waitUntil(13_000) { restDeadline <= System.currentTimeMillis() }
             compose.waitUntil(4_000) { compose.onAllNodesWithTag("rest-complete").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Отдых завершён").assertIsDisplayed()
@@ -223,6 +276,18 @@ class VisualAcceptanceActivitySupplementTest {
             compose.onNodeWithText("Поиск упражнения").performTextClearance()
             compose.onNodeWithText("Поиск упражнения").performTextInput("Жим ногами")
             compose.onAllNodesWithText("Жим ногами").onLast().performClick()
+            val pager = compose.onNodeWithTag("exercise-detail-pager")
+            compose.onNodeWithTag("tab-sets").assertIsSelected()
+            pager.performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("tab-technique").assertIsSelected()
+            pager.performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("tab-muscles").assertIsSelected()
+            pager.performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("tab-muscles").assertIsSelected()
+            pager.performTouchInput { swipeRight() }
+            compose.onNodeWithTag("tab-technique").assertIsSelected()
+            pager.performTouchInput { swipeRight() }
+            compose.onNodeWithTag("tab-sets").assertIsSelected()
             compose.onNodeWithTag("tab-technique").performClick()
             compose.onNodeWithText("Техника выполнения").assertIsDisplayed()
             capture("C10-catalog-selected-exercise")
@@ -274,7 +339,7 @@ class VisualAcceptanceActivitySupplementTest {
             capture("C13-history")
             compose.onNodeWithText("Фикстура истории").performClick()
             compose.onNodeWithText("Синтетическая запись для visual acceptance").assertIsDisplayed()
-            compose.onNodeWithText("Жим штанги: 60×8").assertIsDisplayed()
+            compose.onNodeWithText("Жим штанги", substring = true).performScrollTo().assertIsDisplayed()
             capture("C13-history-session-detail")
         } finally {
             scenario.close()
@@ -357,7 +422,7 @@ class VisualAcceptanceActivitySupplementTest {
         }
     }
 
-    private fun capture(name: String) {
+    private fun capture(name: String, deviceOnly: Boolean = false) {
         compose.waitForIdle()
         Thread.sleep(250)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -373,8 +438,10 @@ class VisualAcceptanceActivitySupplementTest {
                 "capture=MainActivity Compose and full device display\n"
         File(directory, "device.txt").writeText(metadata)
         File(directory, "$name-metadata.txt").writeText(metadata)
-        File(directory, "$name.png").outputStream().use {
-            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        if (!deviceOnly) {
+            File(directory, "$name.png").outputStream().use {
+                compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
         }
         File(directory, "$name-device.png").outputStream().use {
             InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
