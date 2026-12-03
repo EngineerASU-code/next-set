@@ -73,7 +73,7 @@ jobs:
           files="$(printf '%s\n' "$changed" | sed '/^$/d' | paste -sd, -)"
           if [[ -n "$files" ]]; then
             printf 'KtLint files: %s\n' "$files"
-            ./gradlew :app:ktlintCheck "-PktlintChangedFiles=$files"
+            bash ./gradlew :app:ktlintCheck "-PktlintChangedFiles=$files"
           else
             echo "No Kotlin source changes."
           fi
